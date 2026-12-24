@@ -19,13 +19,23 @@ namespace Zaron
             public float Age = FloatTime;
         }
 
+        /// <summary>Balão de fala que acompanha quem está falando.</summary>
+        class Bubble
+        {
+            public RectTransform Box;
+            public Text Text;
+            public Transform Who;
+            public float Height, Left;
+        }
+
+        readonly Bubble[] bubbles = new Bubble[5];
         GameInput input;
         PlayerStats player;
         ArenaGame game;
         Camera lens;
 
         Image healthGlobe, furyGlobe, hurt;
-        Text healthText, furyText, info, gear, title, bag, tracker, trackerNote, announce, loot, death, bossName, potionLabel, keys, powerSlot, stoneSlot, use, bagButton;
+        Text healthText, furyText, info, gear, title, bag, tracker, trackerNote, announce, loot, death, bossName, potionLabel, keys, powerSlot, stoneSlot, mysticSlot, use, bagButton;
         RectTransform xpFill, bossBar, bossFill, stickBase, stickKnob, useButton;
         readonly RectTransform[] buttons = new RectTransform[5];
         readonly List<Floater> floaters = new List<Floater>();
@@ -55,6 +65,15 @@ namespace Zaron
                 floaters.Add(floater);
             }
 
+            for (int i = 0; i < bubbles.Length; i++)
+            {
+                Bubble bubble = new Bubble();
+                bubble.Box = Ui.Image("Balão", root, new Color(0.04f, 0.035f, 0.04f, 0.82f), null).rectTransform;
+                bubble.Text = Ui.Text("Fala", bubble.Box, 23, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.one, TextAnchor.MiddleCenter);
+                bubble.Box.gameObject.SetActive(false);
+                bubbles[i] = bubble;
+            }
+
             Ui.Place(Ui.Image("Base", root, new Color(0.07f, 0.06f, 0.07f, 0.95f), null).rectTransform, bottom, new Vector2(0f, 42f), new Vector2(360f, 64f));
             RectTransform xpBack = Ui.Image("Experiência", root, new Color(0f, 0f, 0f, 0.8f), null).rectTransform;
             Ui.Place(xpBack, bottom, new Vector2(0f, 82f), new Vector2(330f, 10f));
@@ -67,6 +86,8 @@ namespace Zaron
 
             powerSlot = Ui.AddButton("", root, bottom, new Vector2(-420f, 44f), new Vector2(120f, 64f), 19, stats.DrinkPowerElixir);
             stoneSlot = Ui.AddButton("", root, bottom, new Vector2(-548f, 44f), new Vector2(120f, 64f), 19, stats.DrinkStoneElixir);
+
+            mysticSlot = Ui.AddButton("", root, bottom, new Vector2(-700f, 44f), new Vector2(168f, 64f), 17, game.UseMystic);
 
             title = Ui.Text("Título", root, 30, topLeft, new Vector2(250f, -40f), new Vector2(440f, 40f), TextAnchor.UpperLeft);
             title.color = Ui.Gold;
@@ -117,6 +138,40 @@ namespace Zaron
             lootAge = 0f;
         }
 
+        /// <summary>Mostra a fala em um balão. Quem já fala troca a frase; com todos ocupados, sai a mais antiga.</summary>
+        public void Speak(Transform who, float height, string message, Color color)
+        {
+            Bubble chosen = null;
+            foreach (Bubble bubble in bubbles)
+            {
+                if (bubble.Left > 0f && bubble.Who == who) { chosen = bubble; break; }
+                if (chosen == null || bubble.Left < chosen.Left) chosen = bubble;
+            }
+            chosen.Who = who;
+            chosen.Height = height;
+            chosen.Left = 2.2f + message.Length * 0.035f;
+            chosen.Text.text = message;
+            chosen.Text.color = Color.Lerp(color, Color.white, 0.6f);
+            float width = Mathf.Min(420f, message.Length * 12f + 44f);
+            int lines = Mathf.CeilToInt(message.Length * 12f / (width - 36f));
+            chosen.Box.sizeDelta = new Vector2(width, 18f + 29f * lines);
+            chosen.Text.rectTransform.sizeDelta = new Vector2(width - 28f, 18f + 29f * lines);
+        }
+
+        void UpdateBubbles(float step)
+        {
+            foreach (Bubble bubble in bubbles)
+            {
+                bubble.Left -= step;
+                bool visible = bubble.Left > 0f && bubble.Who != null;
+                bubble.Box.gameObject.SetActive(visible);
+                if (!visible) continue;
+                Vector3 screen = lens.WorldToScreenPoint(bubble.Who.position + Vector3.up * bubble.Height);
+                Vector2 place = new Vector2(screen.x, screen.y) * (Ui.Height / Mathf.Max(1, Screen.height)) + Vector2.up * 24f;
+                Ui.Place(bubble.Box, Vector2.zero, place, bubble.Box.sizeDelta);
+            }
+        }
+
         /// <summary>Número ou texto curto que sobe a partir de um ponto do mundo.</summary>
         public void Float(string message, Vector3 world, Color color, int size)
         {
@@ -162,6 +217,10 @@ namespace Zaron
             powerSlot.transform.parent.gameObject.SetActive(player.PowerElixirs > 0 || player.PowerElixirActive);
             stoneSlot.transform.parent.gameObject.SetActive(player.StoneElixirs > 0 || player.StoneElixirActive);
 
+            int objects = player.Mystics[(int)player.Quick];
+            mysticSlot.text = Catalog.Mystics[(int)player.Quick].Name + "\n" + objects + (input.UsingTouch ? "" : "  [3]");
+            mysticSlot.transform.parent.gameObject.SetActive(objects > 0);
+
             UpdateQuests();
             near = player.IsDead ? null : Interactable.Near(player.transform.position);
             useButton.gameObject.SetActive(near != null);
@@ -180,6 +239,7 @@ namespace Zaron
             Fade(announce, ref announceAge, AnnounceTime, step);
             Fade(loot, ref lootAge, LootTime, step);
             foreach (Floater floater in floaters) UpdateFloater(floater, step);
+            UpdateBubbles(step);
             UpdateTouch();
         }
 
@@ -220,7 +280,7 @@ namespace Zaron
         void UpdateTouch()
         {
             bool touch = input.UsingTouch;
-            keys.text = touch || player.Level > 2 ? "" : "Mouse: andar e atacar    Botão direito: " + player.Hero.SkillName + "    R: " + player.Hero.PowerName + "    Espaço: esquiva    Q: frasco    M: diário    B: mochila";
+            keys.text = touch || player.Level > 2 ? "" : "Mouse: andar e atacar    Botão direito: " + player.Hero.SkillName + "    R: " + player.Hero.PowerName + "    Espaço: esquiva    Q: frasco    M: diário    B: mochila    C: códice";
             for (int i = 0; i < buttons.Length; i++)
             {
                 buttons[i].gameObject.SetActive(touch);

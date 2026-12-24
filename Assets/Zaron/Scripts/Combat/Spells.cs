@@ -128,6 +128,7 @@ namespace Zaron
 
             if (element == Element.Holy) Effects.Pillar(transform.position, element, radius * 0.6f);
             Effects.Burst(transform.position + Vector3.up * 0.4f, element, radius * 1.3f);
+            Sound.PlayAt(element == Element.Fire ? "explosao" : "luz", transform.position, 0.8f);
             Effects.Dust(transform.position, radius, 12);
             owner.Blast(transform.position, radius, power, element);
             owner.ShakeView(0.35f);
@@ -151,6 +152,7 @@ namespace Zaron
             orb.velocity = velocity;
             orb.damage = damage;
             orb.player = player;
+            Sound.PlayAt("fantasma", position, 0.5f);
         }
 
         void Update()
@@ -196,6 +198,7 @@ namespace Zaron
         {
             delay -= Time.deltaTime;
             if (delay > 0f) return;
+            Sound.PlayAt("fogo", transform.position, 0.8f);
             Effects.Pillar(transform.position, Element.Fire, radius * 0.7f);
             Effects.Burst(transform.position + Vector3.up * 0.3f, Element.Fire, radius);
             Vector3 offset = player.transform.position - transform.position;

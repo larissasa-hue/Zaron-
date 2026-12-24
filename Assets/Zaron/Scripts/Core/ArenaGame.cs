@@ -23,9 +23,11 @@ namespace Zaron
         public QuestLog Quests { get; private set; }
         /// <summary>Comerciantes da cidade atual.</summary>
         public Shop[] Shops { get; private set; }
+        public PlayerStats Stats { get { return stats; } }
 
-        readonly int[] waves = new int[5];
-        readonly bool[] bossDown = new bool[3];
+        readonly int[] waves = new int[Region.All.Length];
+        readonly bool[] bossDown = new bool[EnemyKind.Bosses.Length];
+        readonly bool[] bossMet = new bool[EnemyKind.Bosses.Length];
         readonly List<LootDrop> herbs = new List<LootDrop>();
         readonly List<LootDrop> shards = new List<LootDrop>();
 
@@ -35,6 +37,10 @@ namespace Zaron
         IsoCamera view;
         Hud hud;
         Journal journal;
+        TalkBox talk;
+        Region lastCity;
+        float fateAt = -1f;
+        float gossipAt;
         Chest chest;
         float nextWaveAt;
         float respawnAt;
@@ -48,7 +54,11 @@ namespace Zaron
             input = gameObject.AddComponent<GameInput>();
             view = CreateCamera();
             Effects.Create(view.Lens);
-            Region = Region.All[0];
+            Sound.Create(view.transform);
+            Barks.Reset();
+            Places.TameDragon = false;
+            Region = lastCity = Region.All[0];
+            PlayPlace();
             Places.Build(Region, OpenMenu);
             new GameObject("Escolha").AddComponent<HeroSelect>().Setup(view, Begin);
         }
@@ -63,18 +73,24 @@ namespace Zaron
             hud.Setup(input, stats, this, view.Lens);
             journal = new GameObject("Diário").AddComponent<Journal>();
             journal.Setup(stats, this);
+            talk = new GameObject("Conversas").AddComponent<TalkBox>();
+            talk.Setup();
+            Barks.Screen = hud;
             hud.Announce(Region.Name.ToUpper(), Ui.Gold);
         }
 
         void Update()
         {
             if (player == null) return;
+            if (talk.IsOpen) return;
             if (input.MenuPressed)
             {
                 if (journal.IsOpen) journal.Close();
                 else OpenMenu("MISSÕES");
             }
             if (input.BagPressed && !journal.IsOpen) OpenMenu("MOCHILA");
+            if (input.CodexPressed && !journal.IsOpen) OpenMenu("CÓDICE");
+            if (input.MysticPressed && !journal.IsOpen) UseMystic();
             if (input.UsePressed && !journal.IsOpen) hud.UseNear();
 
             if (stats.IsDead)
@@ -82,7 +98,17 @@ namespace Zaron
                 if (Time.time >= respawnAt) Restart();
                 return;
             }
-            if (Region.City) return;
+            if (Region.City)
+            {
+                Gossip();
+                return;
+            }
+            if (fateAt > 0f && Time.time >= fateAt)
+            {
+                fateAt = -1f;
+                talk.Open(Dialogues.DragonFate(this));
+                return;
+            }
 
             if (waveRunning && EnemyAI.Alive.Count == 0)
             {
@@ -96,7 +122,140 @@ namespace Zaron
 
         public void OpenMenu(string tab)
         {
-            if (!stats.IsDead) journal.Open(tab);
+            if (stats.IsDead) return;
+            if (tab.StartsWith("ESTRADA:")) Walk(Region.All[int.Parse(tab.Substring(8))]);
+            else if (tab.StartsWith("FALA:")) Speak(tab.Substring(5));
+            else journal.Open(tab);
+        }
+
+        void Speak(string who)
+        {
+            Talk line;
+            if (who == "CRONISTA") line = Dialogues.Chronicler(this);
+            else if (who == "BARDO") line = Dialogues.Bard(this);
+            else if (who == "CARAVANA") line = Dialogues.Caravan(this);
+            else if (who == "DRAGÃO") line = Dialogues.Mount(this);
+            else if (who.StartsWith("CASA")) line = Dialogues.Noble(int.Parse(who.Substring(4)), this);
+            else line = Dialogues.Merchant(int.Parse(who), this);
+            talk.Open(line);
+        }
+
+        /// <summary>De tempos em tempos, dois passantes perto do jogador conversam.</summary>
+        void Gossip()
+        {
+            if (Time.time < gossipAt) return;
+            gossipAt = Time.time + Random.Range(9f, 15f);
+            Walker first = Walker.Near(player.transform.position, null), second = first == null ? null : Walker.Near(player.transform.position, first);
+            if (second != null) first.Chat(second, hud);
+        }
+
+        void PlayPlace()
+        {
+            Sound.Music(Region.Music);
+            Sound.Ambience(Region.Ambience);
+        }
+
+        public bool IsDown(EnemyKind boss) { return bossDown[boss.Index]; }
+
+        /// <summary>Viagem a pé: chega ao lado da placa do outro lado da estrada.</summary>
+        void Walk(Region destination)
+        {
+            if (!IsOpen(destination))
+            {
+                stats.Warn("Caminho fechado. Derrote " + EnemyKind.Bosses[destination.LockedBy].Title + " para passar.");
+                return;
+            }
+            Region origin = Region;
+            Travel(destination);
+            player.Teleport(Places.ArrivalFrom(destination, origin), 45f);
+            view.Setup(player.transform);
+        }
+
+        public Recipe FareTo(Region destination)
+        {
+            return new Recipe("", 12 + 8 * destination.Danger + (destination.City ? 0 : 6), 0, 0, -1, 0);
+        }
+
+        /// <summary>Caravana: custa ouro e sempre acontece alguma coisa no caminho.</summary>
+        public void RideTo(Region destination)
+        {
+            if (!IsOpen(destination) || !stats.TryPay(FareTo(destination))) return;
+            Travel(destination);
+            Sound.Play("carroca");
+            talk.Open(Dialogues.Road(this));
+        }
+
+        /// <summary>Nas costas do dragão: de graça, e chega com força extra.</summary>
+        public void FlyTo(Region destination)
+        {
+            Travel(destination);
+            Sound.Play("bater_asas");
+            Sound.Play("dragao", 0.6f);
+            stats.Embolden(60f);
+            stats.Heal(1f);
+        }
+
+        public void SpareDragon()
+        {
+            Places.TameDragon = true;
+            Sound.Play("dragao");
+            hud.Loot("Vhalgaroth agora espera por você nas cidades. Fale com ele para voar.", new Color(0.45f, 0.85f, 1f));
+        }
+
+        public void FinishDragon()
+        {
+            Sound.Play("dragao_choro");
+            stats.AddMaterial(MaterialKind.Tear, 3);
+            stats.TakeItem(Item.Legend(stats.Level + 2));
+        }
+
+        /// <summary>Usa o objeto místico do atalho. Só gasta se fizer efeito.</summary>
+        public void UseMystic()
+        {
+            MysticKind kind = stats.Quick;
+            if (stats.IsDead || stats.Mystics[(int)kind] <= 0) return;
+            Vector3 center = player.transform.position;
+            switch (kind)
+            {
+                case MysticKind.Ember:
+                    EnemyAI target = EnemyAI.Nearest(center, 14f);
+                    if (target == null) { stats.Warn("Nenhum inimigo por perto."); return; }
+                    FallingSpell.Cast(player, target.transform.position, Element.Fire, 4.2f, 4.5f, 0.3f);
+                    break;
+                case MysticKind.Bell:
+                    if (EnemyAI.Nearest(center, 12f) == null) { stats.Warn("Nenhum inimigo por perto."); return; }
+                    Sound.Play("sino", 0.8f);
+                    Sound.Play("gelo");
+                    Effects.Burst(center + Vector3.up, Element.Ice, 9f);
+                    foreach (EnemyAI enemy in EnemyAI.Snapshot())
+                    {
+                        if ((enemy.transform.position - center).magnitude <= 12f) enemy.Chill(4f);
+                    }
+                    break;
+                case MysticKind.Lantern:
+                    if (EnemyAI.Alive.Count == 0) { stats.Warn("Os mortos não acham nenhum alvo."); return; }
+                    player.ReleaseGhosts(8);
+                    break;
+                case MysticKind.Stone:
+                    if (Region.City) { stats.Warn("Você já está em uma cidade."); return; }
+                    Travel(lastCity);
+                    break;
+                case MysticKind.Horn:
+                    if (Region.City || Boss != null) { stats.Warn(Region.City ? "Aqui não há chefe para chamar." : "Ele já está aqui."); return; }
+                    ClearEnemies();
+                    Wave = (waveRunning ? Wave - 1 : Wave) / BossEvery * BossEvery + BossEvery - 1;
+                    waveRunning = false;
+                    nextWaveAt = Time.time + 1.2f;
+                    Sound.Play("chefe", 0.7f);
+                    break;
+                default:
+                    if (stats.LuckFactor > 1f) { stats.Warn("Já há uma vela acesa."); return; }
+                    stats.LightCandle();
+                    Effects.Pillar(center, Element.Holy, 0.8f);
+                    Sound.Play("luz");
+                    break;
+            }
+            stats.SpendMystic(kind);
         }
 
         public void ChooseAgain()
@@ -124,6 +283,11 @@ namespace Zaron
             Effects.Burst(player.transform.position + Vector3.up, Element.Ice, 2.5f);
 
             Region = destination;
+            if (destination.City) lastCity = destination;
+            fateAt = -1f;
+            Chest.Tears = destination.Id == RegionId.Nest;
+            Sound.Play("portal", 0.8f);
+            PlayPlace();
             Places.Build(destination, OpenMenu);
             player.Teleport(Arrival, 45f);
             view.Setup(player.transform);
@@ -134,12 +298,13 @@ namespace Zaron
             if (destination.City) OpenShops();
             else Grow();
             Quests.Report(Goal.Travel, 1);
+            if (destination.Id == RegionId.Azhkar) Quests.Report(Goal.Azhkar, 1);
         }
 
         void OpenShops()
         {
             Shops = Shop.ForCity(Region.Id);
-            foreach (Shop shop in Shops) shop.Restock(stats.Level, Region.Id == RegionId.Nevhara);
+            foreach (Shop shop in Shops) shop.Restock(stats.Level, Region.Id == RegionId.Nevhara ? 1 : Region.Id == RegionId.Azhkar ? 2 : 0);
         }
 
         Vector3 Arrival { get { return Region.City ? new Vector3(-5.2f, 0f, 5.4f) : new Vector3(0f, 0f, -3f); } }
@@ -152,6 +317,7 @@ namespace Zaron
                 Destroy(enemy.gameObject);
             }
             Boss = null;
+            Sound.Music(Region.Music);
         }
 
         void StartWave()
@@ -170,8 +336,15 @@ namespace Zaron
                 Boss = Spawn(Region.Boss, 0f);
                 view.Shake(0.6f);
                 hud.Announce(Region.Boss.Name, new Color(0.65f, 0.85f, 1f));
+                Sound.Music("musica_chefe");
+                if (!bossMet[Region.Boss.Index])
+                {
+                    bossMet[Region.Boss.Index] = true;
+                    talk.Open(Dialogues.Boss(Region.Boss, this));
+                }
             }
-            else hud.Announce("HORDA " + Wave, new Color(0.85f, 0.2f, 0.15f));
+            else Sound.Play("sino", 0.35f);
+            if (!bossWave) hud.Announce("HORDA " + Wave, new Color(0.85f, 0.2f, 0.15f));
         }
 
         /// <summary>Faz nascer flores, estilhaços e baús pelo cenário.</summary>
@@ -312,6 +485,9 @@ namespace Zaron
         {
             Kills++;
             EnemyKind kind = enemy.Kind;
+            int slain;
+            stats.Slain.TryGetValue(kind.Name, out slain);
+            stats.Slain[kind.Name] = slain + 1;
             stats.AddXp(Mathf.RoundToInt(kind.Xp * (1f + 0.12f * (Region.Danger + Wave - 1))));
 
             Vector3 position = enemy.transform.position;
@@ -320,12 +496,13 @@ namespace Zaron
             int items = kind.Boss ? 4 : 1;
             for (int i = 0; i < items; i++)
             {
-                if (Random.value < kind.ItemChance) LootDrop.DropItem(position + Scatter(), Item.Roll(stats.Level, kind.Luck), stats);
+                if (Random.value < kind.ItemChance) LootDrop.DropItem(position + Scatter(), Item.Roll(stats.Level, kind.Luck * stats.LuckFactor), stats);
             }
 
             if (kind.Boss)
             {
                 for (int i = 0; i < 4; i++) LootDrop.DropMaterial(position + Scatter(), (MaterialKind)i, 2, stats);
+                if (kind == EnemyKind.Vhalgaroth) for (int i = 0; i < 2; i++) LootDrop.DropMaterial(position + Scatter(), MaterialKind.Tear, 1, stats);
             }
             else if (kind.SlamRadius > 0f || Random.value < 0.34f)
             {
@@ -335,6 +512,8 @@ namespace Zaron
                 MaterialKind drop = large ? (rare ? MaterialKind.Essence : MaterialKind.Iron) : Random.value < 0.18f ? MaterialKind.Iron : Random.value < 0.5f ? MaterialKind.Leather : MaterialKind.Bone;
                 LootDrop.DropMaterial(position + Scatter(), drop, large && !rare ? 2 : 1, stats);
             }
+
+            if (kind == EnemyKind.Brood && Random.value < 0.10f * stats.LuckFactor) LootDrop.DropMaterial(position + Scatter(), MaterialKind.Tear, 1, stats);
 
             float shardChance = kind.Boss ? 1f : kind.SlamRadius > 0f ? 0.5f : 0.05f;
             for (int i = 0; i < (kind.Boss ? 4 : 1); i++)
@@ -349,8 +528,17 @@ namespace Zaron
                 bool first = !bossDown[kind.Index];
                 bossDown[kind.Index] = true;
                 stats.AddTrophy(kind.Index, 2);
-                if (first && kind.Index < 2) hud.Loot(kind.Index == 0 ? "Caminhos abertos no mapa: Brejo de Lamúria e Nevhara" : "Caminho aberto no mapa: Garganta de Karduun", Ui.Gold);
-                Quests.Report(kind.Index == 0 ? Goal.Boss : kind.Index == 1 ? Goal.Ysmera : Goal.Karduun, 1);
+                if (first)
+                {
+                    string opened = "";
+                    foreach (Region region in Region.All) if (region.LockedBy == kind.Index) opened += (opened == "" ? "" : ", ") + region.Name;
+                    if (opened != "") hud.Loot("Caminhos abertos no mapa: " + opened, Ui.Gold);
+                    if (kind == EnemyKind.Vhalgaroth) fateAt = Time.time + 2.5f;
+                }
+                Goal[] goals = { Goal.Boss, Goal.Ysmera, Goal.Karduun, Goal.Bramorn, Goal.Nehrez, Goal.Vhalgaroth };
+                Quests.Report(goals[kind.Index], 1);
+                Sound.Music(Region.Music);
+                Barks.Hero(stats, HeroMoment.Victory, 1f);
                 view.Shake(0.9f);
                 hud.Announce(kind.DeathText, new Color(1f, 0.8f, 0.35f));
             }
@@ -368,6 +556,7 @@ namespace Zaron
 
         void OnPlayerDamaged(int amount)
         {
+            Sound.Play(Woman ? "ferido_f" : "ferido_m", 0.6f);
             view.Shake(0.3f);
             hud.HurtFlash();
             hud.Float("-" + amount, player.transform.position + Vector3.up * 2.2f, new Color(1f, 0.2f, 0.15f), 40);
@@ -376,6 +565,9 @@ namespace Zaron
         void OnPlayerDied()
         {
             respawnAt = Time.time + respawnDelay;
+            Sound.Play(Woman ? "morte_f" : "morte_m");
         }
+
+        bool Woman { get { return stats.Female || stats.Hero.Id == HeroId.Priestess; } }
     }
 }

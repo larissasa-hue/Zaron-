@@ -1,4 +1,4 @@
-"""Cria os .meta que faltam, com as opções de importação certas para as texturas. Rode na raiz do projeto."""
+"""Cria os .meta que faltam, com as opções de importação certas para as texturas e os sons. Rode na raiz do projeto."""
 import os, uuid
 TEX = """TextureImporter:
   internalIDToNameTable: []
@@ -33,5 +33,6 @@ for d, ds, fs in os.walk('Assets'):
         elif n.endswith('.shader'): s += "ShaderImporter:\n  externalObjects: {}\n  defaultTextures: []\n  nonModifiableTextures: []\n"
         elif n.endswith(('.png', '.jpg')): w = int(n == 'Nevoa.png'); s += TEX % (int('_cor' in n or w), w, w, w, int('_relevo' in n))
         elif n.endswith('.bytes'): s += "TextScriptImporter:\n  externalObjects: {}\n"
+        elif n.endswith('.ogg'): s += "AudioImporter:\n  externalObjects: {}\n  serializedVersion: 8\n  defaultSettings:\n    serializedVersion: 2\n    loadType: %d\n    sampleRateSetting: 0\n    sampleRateOverride: 44100\n    compressionFormat: 1\n    quality: 0.7\n    conversionMode: 0\n    preloadAudioData: 1\n  forceToMono: 0\n  normalize: 1\n  loadInBackground: 0\n  ambisonic: 0\n  3D: 0\n" % (2 if n.startswith(('musica', 'amb_')) else 0)
         else: continue
         open(p + '.meta', 'w').write(s + "  userData: \n  assetBundleName: \n  assetBundleVariant: \n")

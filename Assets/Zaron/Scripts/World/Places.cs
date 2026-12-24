@@ -22,14 +22,20 @@ namespace Zaron
             }
             Root = new GameObject(region.Name).transform;
             HalfSize = 18f;
+            place = region.Id;
             switch (region.Id)
             {
-                case RegionId.Valdrea: City(Root, false, open); break;
-                case RegionId.Nevhara: City(Root, true, open); break;
+                case RegionId.Valdrea:
+                case RegionId.Nevhara:
+                case RegionId.Azhkar: City(Root, open); break;
+                case RegionId.Forest: Forest(Root); break;
+                case RegionId.Desert: Desert(Root); break;
+                case RegionId.Nest: Nest(Root); break;
                 case RegionId.Swamp: Swamp(Root); break;
                 case RegionId.Volcano: Volcano(Root); break;
                 default: Cathedral(Root); break;
             }
+            Roads(Root, region, open);
 
             Light moon = new GameObject("Lua").AddComponent<Light>();
             moon.transform.SetParent(Root, false);
@@ -54,8 +60,49 @@ namespace Zaron
                 QualitySettings.shadowCascades = 4;
             }
             Effects.MistColor = region.Mist;
-            Effects.Embers = region.Id == RegionId.Volcano;
+            Effects.Embers = region.Id == RegionId.Volcano || region.Id == RegionId.Nest;
             Effects.Snow = region.Id == RegionId.Nevhara;
+        }
+
+        static RegionId place;
+        static bool Snow { get { return place == RegionId.Nevhara; } }
+
+        /// <summary>O dragão poupado espera nas cidades. O jogo liga quando a escolha é feita.</summary>
+        public static bool TameDragon { get; set; }
+
+        /// <summary>Lugar da placa de cada estrada, na borda do cenário.</summary>
+        public static Vector3 RoadSpot(Region region, int index)
+        {
+            if (region.City)
+            {
+                Vector3[] gates = { new Vector3(-24f, 0f, -6f), new Vector3(-24f, 0f, -24f), new Vector3(-10f, 0f, -24.3f), new Vector3(1f, 0f, -24.3f), new Vector3(11.8f, 0f, -24f) };
+                return gates[index % gates.Length];
+            }
+            float edge = region.Id == RegionId.Orvhal ? 15.6f : 23f;
+            Vector3[] corners = { new Vector3(-edge, 0f, -edge), new Vector3(edge, 0f, -edge), new Vector3(-edge, 0f, edge) };
+            return corners[index % corners.Length];
+        }
+
+        /// <summary>Onde se chega a pé: ao lado da placa que aponta para o lugar de onde se veio.</summary>
+        public static Vector3 ArrivalFrom(Region here, Region origin)
+        {
+            Vector3 spot = RoadSpot(here, Mathf.Max(0, Region.RoadsFrom(here.Id).IndexOf(origin)));
+            Vector3 middle = here.City ? new Vector3(-6.5f, 0f, -6.5f) : Vector3.zero;
+            return spot + (middle - spot).normalized * 2.4f;
+        }
+
+        static void Roads(Transform world, Region region, System.Action<string> open)
+        {
+            int index = 0;
+            foreach (Region next in Region.RoadsFrom(region.Id))
+            {
+                Vector3 spot = RoadSpot(region, index++);
+                Models.Create("Poste", world, spot, 200f);
+                Lamp(world, spot + Vector3.up * 2.4f, new Color(0.55f, 0.75f, 1f), 8f, 1.9f);
+                Effects.Disc("Estrada", world, 1.6f, new Color(0.10f, 0.32f, 0.70f, 0.45f)).transform.localPosition = spot + Vector3.up * 0.08f;
+                string road = "ESTRADA:" + (int)next.Id;
+                Interactable.Place(world, spot, 2.2f, "Ir a pé até " + next.Name, delegate { open(road); });
+            }
         }
 
         static Cubemap reflection;
@@ -83,21 +130,23 @@ namespace Zaron
         /// Cidade com praça, rua do mercado, bairro dos rituais e portal.
         /// A praça fica no alto da tela; o mercado e o círculo descem na direção da câmera.
         /// </summary>
-        static void City(Transform world, bool snow, System.Action<string> open)
+        static void City(Transform world, System.Action<string> open)
         {
-            System.Random dice = new System.Random(snow ? 21 : 5);
-            Models.Create(snow ? "ChaoNeve" : "ChaoCidade", world, new Vector3(-6.5f, 0f, -6.5f), snow ? 90f : 0f);
+            bool snow = Snow, realm = place == RegionId.Azhkar;
+            System.Random dice = new System.Random(snow ? 21 : realm ? 9 : 5);
+            Models.Create(snow ? "ChaoNeve" : "ChaoCidade", world, new Vector3(-6.5f, 0f, -6.5f), snow ? 90f : realm ? 180f : 0f);
             Limits(world, -26f, 13.5f);
             string small = snow ? "CasaNeve1" : "Casa1", large = snow ? "CasaNeve2" : "Casa2";
 
             // Casas no fundo; do lado da câmera, só muros baixos.
-            for (int i = 0; i < 6; i++)
+            for (int i = 0; i < (realm ? 5 : 6); i++)
             {
                 float along = -26.5f + i * 7.3f;
                 Models.Create(i % 2 == 0 ? large : small, world, new Vector3(along, 0f, 17.2f + i % 2 * 0.6f), dice.Next(-6, 6));
                 Models.Create(i % 2 == 0 ? small : large, world, new Vector3(17.4f + i % 2 * 0.5f, 0f, along - 1.5f), 90f + dice.Next(-6, 6));
             }
-            Models.Create(small, world, new Vector3(17.5f, 0f, 18.5f), 45f);
+            if (realm) Realm(world, open);
+            else Models.Create(small, world, new Vector3(17.5f, 0f, 18.5f), 45f);
             for (int i = 0; i < 7; i++)
             {
                 Models.Create("MuroBaixo", world, new Vector3(-23.5f + i * 6f, 0f, -27f), i * 180f);
@@ -109,9 +158,9 @@ namespace Zaron
             Vector3 forge = new Vector3(7.8f, 0f, 8.4f);
             Prop(world, "Forja", forge, 40f, new Vector3(1.6f, 2f, 1.2f));
             Fire.Create(world, forge + new Vector3(1.05f, 0.9f, -1.15f), 0.8f, 9f, 2.2f, FireShadows);
-            Merchant(world, "Ferreiro", new Vector3(6f, 0f, 6.3f), Color.white, 0, snow, open);
-            Stall(world, "TendaPocoes", new Vector3(-2.6f, 0f, 9.4f), 12f, "Alquimista", Color.white, 1, snow, open);
-            Villager(world, "Ferreiro", new Vector3(5f, 0f, -2f), new Color(0.62f, 0.68f, 0.85f), snow ? "Falar com Ilva, a cronista" : "Falar com Aurel, o cronista", "MISSÕES", open);
+            Merchant(world, "Ferreiro", new Vector3(6f, 0f, 6.3f), Color.white, 0, open);
+            Stall(world, "TendaPocoes", new Vector3(-2.6f, 0f, 9.4f), 12f, "Alquimista", Color.white, 1, open);
+            Villager(world, "Ferreiro", new Vector3(5f, 0f, -2f), new Color(0.62f, 0.68f, 0.85f), snow ? "Falar com Ilva, a cronista" : realm ? "Falar com Teodric, o cronista" : "Falar com Aurel, o cronista", "FALA:CRONISTA", open);
 
             Vector3 portal = new Vector3(-7.4f, 0f, 9.2f);
             Prop(world, "Portal", portal, -25f, new Vector3(4f, 4f, 0.8f));
@@ -123,11 +172,34 @@ namespace Zaron
             Interactable.Place(world, new Vector3(10.6f, 0f, -0.8f), 1.9f, "Abrir seu baú", delegate { open("BAÚ"); });
 
             // ----- rua do mercado
-            Stall(world, "TendaMateriais", new Vector3(-7f, 0f, -9f), 8f, "Alquimista", new Color(0.85f, 0.80f, 0.70f), 3, snow, open);
-            Stall(world, "TendaArtefatos", new Vector3(-1.6f, 0f, -10f), 0f, "Ferreiro", new Color(0.80f, 0.62f, 0.85f), 4, snow, open);
-            Stall(world, "TendaPocoes", new Vector3(3.8f, 0f, -9.4f), -8f, "Ferreiro", new Color(0.62f, 0.85f, 0.66f), 2, snow, open);
-            Stall(world, "Barraca", new Vector3(9f, 0f, -8f), -16f, "Ferreiro", new Color(0.95f, 0.72f, 0.55f), 5, snow, open);
+            Stall(world, "TendaMateriais", new Vector3(-7f, 0f, -9f), 8f, "Alquimista", new Color(0.85f, 0.80f, 0.70f), 3, open);
+            Stall(world, "TendaArtefatos", new Vector3(-1.6f, 0f, -10f), 0f, "Ferreiro", new Color(0.80f, 0.62f, 0.85f), 4, open);
+            Stall(world, "TendaPocoes", new Vector3(3.8f, 0f, -9.4f), -8f, "Ferreiro", new Color(0.62f, 0.85f, 0.66f), 2, open);
+            Stall(world, "Barraca", new Vector3(9f, 0f, -8f), -16f, "Ferreiro", new Color(0.95f, 0.72f, 0.55f), 5, open);
             Prop(world, "Bau", new Vector3(11.6f, 0f, -9.4f), 220f, new Vector3(1f, 1f, 1f));
+
+            // ----- segunda rua: armas, armaduras, roupas, objetos místicos e raridades
+            Stall(world, "TendaArmas", new Vector3(-12.4f, 0f, -16.6f), 6f, "Ferreiro", new Color(0.80f, 0.60f, 0.52f), 6, open);
+            Stall(world, "TendaArmaduras", new Vector3(-6.4f, 0f, -17.2f), 2f, "Ferreiro", new Color(0.66f, 0.74f, 0.88f), 7, open);
+            Stall(world, "TendaRoupas", new Vector3(-0.4f, 0f, -17.2f), -2f, "Alquimista", new Color(0.92f, 0.60f, 0.78f), 8, open);
+            Stall(world, "TendaMistica", new Vector3(5.6f, 0f, -16.8f), -6f, "Ferreiro", new Color(0.58f, 0.62f, 0.95f), 9, open);
+            Stall(world, "TendaArtefatos", new Vector3(11f, 0f, -15.8f), -12f, "Alquimista", new Color(0.72f, 0.52f, 0.80f), 10, open);
+
+            // ----- viagens: caravana e, se foi poupado, o dragão
+            Prop(world, "Carroca", new Vector3(-20.5f, 0f, -20f), 60f, new Vector3(2.2f, 2.6f, 3.4f));
+            Villager(world, "Alquimista", new Vector3(-17.6f, 0f, -20.4f), new Color(0.85f, 0.72f, 0.50f), "Falar com Sibel, a caravaneira", "FALA:CARAVANA", open);
+            if (TameDragon)
+            {
+                Vector3 perch = new Vector3(7.5f, 0f, -22.4f);
+                GameObject beast = new GameObject("Vhalgaroth");
+                beast.transform.SetParent(world, false);
+                beast.transform.localPosition = perch;
+                beast.transform.localRotation = Quaternion.Euler(0f, 300f, 0f);
+                beast.transform.localScale = Vector3.one * 1.35f;
+                Models.CreateRig("Dragao", beast.transform, RigStyle.Dragon);
+                Interactable.Place(world, perch, 3.6f, "Falar com Vhalgaroth", delegate { open("FALA:DRAGÃO"); });
+            }
+            if (!realm) Villager(world, "Ferreiro", new Vector3(-16.5f, 0f, 9.5f), new Color(0.95f, 0.70f, 0.45f), "Falar com Leofric, o bardo", "FALA:BARDO", open);
 
             // ----- bairro dos rituais
             Vector3 circle = new Vector3(-17f, 0f, 1f);
@@ -153,7 +225,7 @@ namespace Zaron
 
             Vector3[] posts =
             {
-                new Vector3(-11.4f, 0f, -11.5f), new Vector3(1.2f, 0f, -12.4f), new Vector3(11.6f, 0f, 3f), new Vector3(1.8f, 0f, 12f),
+                new Vector3(-11.4f, 0f, -11.5f), new Vector3(1.2f, 0f, -12.4f), new Vector3(11.6f, 0f, 3f), new Vector3(1.8f, 0f, 12f), new Vector3(2.6f, 0f, -20.4f), new Vector3(-9.6f, 0f, -20.6f),
                 new Vector3(-12.4f, 0f, 5.2f), new Vector3(-4.4f, 0f, -6.4f), new Vector3(6.4f, 0f, -5.2f), new Vector3(-20f, 0f, -9f)
             };
             for (int i = 0; i < posts.Length; i++)
@@ -166,24 +238,24 @@ namespace Zaron
             Walker.Place(world, "Alquimista", new Color(0.85f, 0.62f, 0.55f), new Vector3(-12f, 0f, -5f), new Vector3(8.5f, 0f, -4.2f));
             Walker.Place(world, "Ferreiro", new Color(0.70f, 0.74f, 0.62f), new Vector3(8.5f, 0f, -12.8f), new Vector3(-13f, 0f, -14f));
             Walker.Place(world, "Ferreiro", new Color(0.88f, 0.70f, 0.60f), new Vector3(4.6f, 0f, 9.8f), new Vector3(4.8f, 0f, -3.6f));
-            Walker.Place(world, "Alquimista", new Color(0.60f, 0.70f, 0.95f), new Vector3(-13f, 0f, 9f), new Vector3(-12.6f, 0f, -18f));
-            Walker.Place(world, "Alquimista", new Color(0.90f, 0.85f, 0.70f), new Vector3(-18f, 0f, -15f), new Vector3(6f, 0f, -19f));
+            Walker.Place(world, "Alquimista", new Color(0.60f, 0.70f, 0.95f), new Vector3(-13f, 0f, 7f), new Vector3(-15f, 0f, -18f));
+            Walker.Place(world, "Alquimista", new Color(0.90f, 0.85f, 0.70f), new Vector3(-15f, 0f, -22.6f), new Vector3(3.6f, 0f, -22.2f));
         }
 
         /// <summary>Tenda com o dono atrás do balcão.</summary>
-        static void Stall(Transform world, string model, Vector3 position, float yaw, string person, Color tint, int shop, bool snow, System.Action<string> open)
+        static void Stall(Transform world, string model, Vector3 position, float yaw, string person, Color tint, int shop, System.Action<string> open)
         {
             Prop(world, model, position, yaw, new Vector3(2.6f, 2.2f, 1.5f));
             Quaternion turn = Quaternion.Euler(0f, yaw, 0f);
             Figure(world, person, position + turn * new Vector3(0.1f, 0f, 0.55f), yaw + 180f, tint);
             Lamp(world, position + turn * new Vector3(0f, 1.9f, -0.9f), new Color(1f, 0.72f, 0.42f), 5.5f, 1.5f);
-            string label = "Negociar com " + Shop.ForCity(snow ? RegionId.Nevhara : RegionId.Valdrea)[shop].Name;
-            Interactable.Place(world, position + turn * new Vector3(0f, 0f, -1.5f), 2f, label, delegate { open("LOJA:" + shop); });
+            string label = "Negociar com " + Shop.ForCity(place)[shop].Name;
+            Interactable.Place(world, position + turn * new Vector3(0f, 0f, -1.5f), 2f, label, delegate { open("FALA:" + shop); });
         }
 
-        static void Merchant(Transform world, string person, Vector3 position, Color tint, int shop, bool snow, System.Action<string> open)
+        static void Merchant(Transform world, string person, Vector3 position, Color tint, int shop, System.Action<string> open)
         {
-            Villager(world, person, position, tint, "Negociar com " + Shop.ForCity(snow ? RegionId.Nevhara : RegionId.Valdrea)[shop].Name, "LOJA:" + shop, open);
+            Villager(world, person, position, tint, "Negociar com " + Shop.ForCity(place)[shop].Name, "FALA:" + shop, open);
         }
 
         static void Figure(Transform world, string model, Vector3 position, float yaw, Color tint)
@@ -199,7 +271,7 @@ namespace Zaron
         {
             System.Random dice = new System.Random(33);
             Models.Create("ChaoLama", world, Vector3.zero);
-            Limits(world, 17f);
+            Limits(world, FieldSize);
             Border(world, dice, new[] { "Arvore1", "Arvore2", "Rochedo", "Arvore1" }, new[] { "Rochedo", "Cogumelos", "Rochedo" });
 
             Vector3[] trees = { new Vector3(-6f, 0f, 9.5f), new Vector3(9.5f, 0f, 9f), new Vector3(12f, 0f, -3f), new Vector3(3f, 0f, 13f) };
@@ -221,13 +293,20 @@ namespace Zaron
             }
             for (int i = 0; i < 4; i++) Models.Create("Ossos", world, new Vector3(dice.Next(-13, 13), 0f, dice.Next(-13, 13)), dice.Next(360), 1.1f);
             Prop(world, "Tumulo", new Vector3(-12f, 0f, 9f), 30f, new Vector3(1.5f, 1.4f, 2.4f));
+            Scatter(world, dice, new[] { "Arvore2", "Menir", "Arvore1", "Rochedo", "Lapide" }, 14, new Vector3(0.9f, 3f, 0.9f));
+            for (int i = 0; i < 3; i++)
+            {
+                Vector3 far = new Vector3(-18f + i * 18f, 0f, i == 1 ? -19f : 18f);
+                Models.Create("Cogumelos", world, far, dice.Next(360), 2f);
+                Lamp(world, far + Vector3.up * 0.9f, new Color(0.25f, 1f, 0.75f), 8f, 1.5f);
+            }
         }
 
         static void Volcano(Transform world)
         {
             System.Random dice = new System.Random(44);
             Models.Create("ChaoBasalto", world, Vector3.zero);
-            Limits(world, 17f);
+            Limits(world, FieldSize);
             Border(world, dice, new[] { "Colunas", "Colunas", "Colunas" }, new[] { "ColunasBaixas", "ColunasBaixas" });
 
             Vector3[] pools = { new Vector3(-8.5f, 0f, 8f), new Vector3(9.5f, 0f, 5f), new Vector3(6f, 0f, -9.5f), new Vector3(-10f, 0f, -7f) };
@@ -241,15 +320,142 @@ namespace Zaron
             Prop(world, "ColunasBaixas", new Vector3(-3.5f, 0f, -10f), 70f, new Vector3(2f, 1f, 2f));
             Prop(world, "ColunasBaixas", new Vector3(-13f, 0f, 1.5f), 0f, new Vector3(2f, 1f, 2f));
             for (int i = 0; i < 5; i++) Models.Create(i % 2 == 0 ? "Ossos" : "Escombro", world, new Vector3(dice.Next(-13, 13), 0f, dice.Next(-13, 13)), dice.Next(360));
+            Scatter(world, dice, new[] { "Colunas", "ColunasBaixas", "ColunasBaixas" }, 9, new Vector3(2f, 3f, 2f));
+            LavaPools(world, dice, new[] { new Vector3(-19f, 0f, 17f), new Vector3(19f, 0f, -16f), new Vector3(18f, 0f, 18f) });
+        }
+
+        static void LavaPools(Transform world, System.Random dice, Vector3[] pools)
+        {
+            foreach (Vector3 pool in pools)
+            {
+                Prop(world, "Lava", pool, dice.Next(4) * 90f, new Vector3(3f, 1f, 3f));
+                Fire.Create(world, pool + Vector3.up * 0.5f, 0.55f, 11f, 2.3f, LightShadows.None);
+            }
+        }
+
+        static void Forest(Transform world)
+        {
+            System.Random dice = new System.Random(61);
+            Models.Create("ChaoBosque", world, Vector3.zero);
+            Limits(world, FieldSize);
+            Border(world, dice, new[] { "Pinheiro", "Pinheiro", "Rochedo" }, new[] { "Rochedo", "Cogumelos", "Rochedo" });
+            Scatter(world, dice, new[] { "Pinheiro", "Pinheiro", "Pinheiro", "Rochedo", "Pinheiro", "Arvore1" }, 30, new Vector3(0.7f, 5f, 0.7f));
+
+            // Clareira do altar: estandartes caídos e uma roda de cogumelos.
+            Vector3 clearing = new Vector3(3f, 0f, 9f);
+            for (int i = 0; i < 8; i++)
+            {
+                float angle = i * 45f * Mathf.Deg2Rad;
+                Models.Create("Cogumelos", world, clearing + new Vector3(Mathf.Sin(angle), 0f, Mathf.Cos(angle)) * 4.2f, dice.Next(360), 1.2f);
+            }
+            Lamp(world, clearing + Vector3.up * 1.6f, new Color(0.65f, 0.95f, 0.45f), 10f, 1.7f);
+            Prop(world, "Estatua", clearing, 215f, new Vector3(1.8f, 4f, 1.8f)).transform.localScale = Vector3.one * 0.8f;
+            Vector3[] glows = { new Vector3(-12f, 0f, -4f), new Vector3(11f, 0f, -11f), new Vector3(-6f, 0f, 17f), new Vector3(17f, 0f, 4f) };
+            foreach (Vector3 glow in glows)
+            {
+                Models.Create("Cogumelos", world, glow, dice.Next(360), 1.8f);
+                Lamp(world, glow + Vector3.up, new Color(0.55f, 0.85f, 0.55f), 9f, 1.4f);
+            }
+        }
+
+        static void Desert(Transform world)
+        {
+            System.Random dice = new System.Random(72);
+            Models.Create("ChaoAreia", world, Vector3.zero);
+            Limits(world, FieldSize);
+            Border(world, dice, new[] { "Rochedo", "Obelisco", "PilarQuebrado", "Rochedo" }, new[] { "Rochedo", "Escombro", "PilarToco" });
+
+            // Avenida de obeliscos até o túmulo da rainha.
+            for (int i = 0; i < 4; i++)
+            {
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    Vector3 spot = new Vector3(side * 5.5f, 0f, -9f + i * 7f);
+                    Prop(world, i == 2 && side == 1 ? "PilarQuebrado" : "Obelisco", spot, dice.Next(4) * 90f, new Vector3(1.6f, 4f, 1.6f));
+                    if (i % 2 == 0) Lamp(world, spot + new Vector3(0f, 1.8f, -1.2f), new Color(1f, 0.55f, 0.18f), 8f, 1.6f);
+                }
+            }
+            Prop(world, "Altar", new Vector3(0f, 0f, 18.5f), 0f, new Vector3(8f, 1.1f, 4f));
+            Prop(world, "Tumulo", new Vector3(0f, 0.55f, 18.6f), 90f, new Vector3(2.6f, 1.8f, 1.5f));
+            Models.Create("Costelas", world, new Vector3(-15f, 0f, 5f), 40f, 1.7f);
+            Models.Create("Costelas", world, new Vector3(15f, 0f, -8f), 115f, 1.3f);
+            Scatter(world, dice, new[] { "Rochedo", "Escombro", "PilarToco", "PilarQuebrado" }, 10, new Vector3(1.3f, 2f, 1.3f));
+            for (int i = 0; i < 7; i++) Models.Create("Ossos", world, new Vector3(dice.Next(-20, 20), 0f, dice.Next(-20, 20)), dice.Next(360), 1.2f);
+            Brazier(world, new Vector3(-4.6f, 0f, 15.2f), FireShadows);
+            Brazier(world, new Vector3(4.6f, 0f, 15.2f), LightShadows.None);
+        }
+
+        static void Nest(Transform world)
+        {
+            System.Random dice = new System.Random(83);
+            Models.Create("ChaoBasalto", world, Vector3.zero);
+            Limits(world, FieldSize);
+            Border(world, dice, new[] { "Colunas", "Rochedo", "Colunas" }, new[] { "ColunasBaixas", "Rochedo" });
+            Vector3[] eggs = { new Vector3(-8f, 0f, 12f), new Vector3(-10.5f, 0f, 9f), new Vector3(9f, 0f, 13f), new Vector3(12f, 0f, 10f), new Vector3(13f, 0f, -7f), new Vector3(-14f, 0f, -9f), new Vector3(2f, 0f, 17f) };
+            for (int i = 0; i < eggs.Length; i++)
+            {
+                Prop(world, "Ovo", eggs[i], dice.Next(360), new Vector3(1f, 1.2f, 1f)).transform.localScale = Vector3.one * (1f + dice.Next(0, 6) * 0.1f);
+                if (i % 2 == 0) Lamp(world, eggs[i] + new Vector3(0.4f, 1.6f, -0.8f), new Color(0.30f, 0.72f, 1f), 7f, 1.7f);
+            }
+            // Ossadas do que o dragão trouxe para comer.
+            Models.Create("Costelas", world, new Vector3(-17f, 0f, 2f), 25f, 1.5f);
+            Models.Create("Costelas", world, new Vector3(6f, 0f, -14f), 80f, 1.2f);
+            Models.Create("Costelas", world, new Vector3(17f, 0f, 4f), 150f, 1.8f);
+            for (int i = 0; i < 9; i++) Models.Create("Ossos", world, new Vector3(dice.Next(-20, 20), 0f, dice.Next(-20, 20)), dice.Next(360), 1.2f);
+            Scatter(world, dice, new[] { "ColunasBaixas", "Rochedo", "Colunas" }, 8, new Vector3(1.8f, 2.5f, 1.8f));
+            LavaPools(world, dice, new[] { new Vector3(-18f, 0f, -17f), new Vector3(19f, 0f, 18f), new Vector3(-18f, 0f, 18f) });
+        }
+
+        /// <summary>Castelo, estandartes e os nobres das três casas de Azhkar.</summary>
+        static void Realm(Transform world, System.Action<string> open)
+        {
+            Prop(world, "Castelo", new Vector3(14.6f, 0f, 14.6f), 45f, new Vector3(12.4f, 8f, 3.2f));
+            Vector3[] banners = { new Vector3(9.6f, 0f, 12.8f), new Vector3(12.8f, 0f, 9.6f), new Vector3(-9.8f, 0f, -12.6f), new Vector3(8.4f, 0f, -12.6f), new Vector3(-10.6f, 0f, 3.4f) };
+            foreach (Vector3 banner in banners) Prop(world, "Estandarte", banner, 45f, new Vector3(0.3f, 4f, 0.3f));
+            Lamp(world, new Vector3(10.6f, 4f, 10.6f), new Color(1f, 0.62f, 0.32f), 13f, 2.4f);
+
+            string[] people = { "Alquimista", "Ferreiro", "Alquimista" };
+            string[] names = { "Falar com Lady Maelis Orveth", "Falar com Lorde Corvan Talmir", "Falar com Dama Yselle Sarhen" };
+            Color[] colors = { new Color(0.95f, 0.42f, 0.38f), new Color(0.45f, 0.62f, 1f), new Color(1f, 0.82f, 0.38f) };
+            for (int i = 0; i < 3; i++)
+            {
+                Vector3 spot = new Vector3(-21.5f + i * 3.2f, 0f, 7.4f + i * 1.1f);
+                Prop(world, "Estandarte", spot + new Vector3(0.4f, 0f, 1.5f), 35f, new Vector3(0.3f, 4f, 0.3f));
+                Villager(world, people[i], spot, colors[i], names[i], "FALA:CASA" + (i + 1), open);
+            }
+            Lamp(world, new Vector3(-18.5f, 3f, 6.6f), new Color(1f, 0.70f, 0.40f), 11f, 1.9f);
+            Models.Create("Ovo", world, new Vector3(-10.4f, 0f, 1.2f), 0f, 0.9f);
+        }
+
+        /// <summary>Metade do lado das regiões selvagens.</summary>
+        const float FieldSize = 25f;
+
+        /// <summary>Espalha peças pelo campo sem fechar o centro, as estradas nem umas às outras.</summary>
+        static void Scatter(Transform world, System.Random dice, string[] models, int count, Vector3 size)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                for (int attempt = 0; attempt < 12; attempt++)
+                {
+                    Vector3 spot = new Vector3(dice.Next(-215, 216) * 0.1f, 0f, dice.Next(-215, 216) * 0.1f);
+                    if (spot.magnitude < 7.5f || Mathf.Abs(spot.x) > 18f && Mathf.Abs(spot.z) > 18f) continue;
+                    if (Physics.CheckSphere(spot + Vector3.up * 1.2f, 2f)) continue;
+                    Prop(world, models[i % models.Length], spot, dice.Next(360), size);
+                    Physics.SyncTransforms(); // para a próxima checagem já enxergar esta peça
+                    break;
+                }
+            }
         }
 
         /// <summary>Cerca o campo: peças altas no fundo, baixas do lado da câmera.</summary>
         static void Border(Transform world, System.Random dice, string[] tall, string[] low)
         {
-            for (int i = 0; i < 11; i++)
+            float half = HalfSize + 1.6f;
+            int pieces = Mathf.CeilToInt(half * 2f / 3.7f) + 1;
+            for (int i = 0; i < pieces; i++)
             {
-                float along = -18f + i * 3.6f;
-                float out1 = 18.6f + dice.Next(0, 20) * 0.1f, out2 = 18.6f + dice.Next(0, 20) * 0.1f;
+                float along = -half + i * 3.7f;
+                float out1 = half + dice.Next(0, 20) * 0.1f, out2 = half + dice.Next(0, 20) * 0.1f;
                 Models.Create(tall[dice.Next(tall.Length)], world, new Vector3(along, 0f, out1), dice.Next(360), 1f + dice.Next(0, 6) * 0.1f);
                 Models.Create(tall[dice.Next(tall.Length)], world, new Vector3(out2, 0f, along), dice.Next(360), 1f + dice.Next(0, 6) * 0.1f);
                 Models.Create(low[dice.Next(low.Length)], world, new Vector3(along, 0f, -out2), dice.Next(360), 0.8f + dice.Next(0, 5) * 0.1f);

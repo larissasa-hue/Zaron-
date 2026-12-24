@@ -51,6 +51,20 @@ namespace Zaron
                     }
                     break;
 
+                case BossPower.Breath:
+                    // Rajada em linha reta; com menos da metade da vida, três rajadas em leque.
+                    Sound.PlayAt("sopro", center, 1f);
+                    Vector3 aim = player.transform.position - center;
+                    aim.y = 0f;
+                    aim = aim.sqrMagnitude > 0.1f ? aim.normalized : body.transform.forward;
+                    int fans = body.Health.Fraction < 0.5f ? 1 : 0;
+                    for (int fan = -fans; fan <= fans; fan++)
+                    {
+                        Vector3 way = Quaternion.Euler(0f, fan * 32f, 0f) * aim;
+                        for (int i = 0; i < 6; i++) HostileBlast.Cast(center + way * (3f + i * 2.4f), 1.7f, 0.75f + i * 0.13f, damage, player);
+                    }
+                    break;
+
                 case BossPower.Eruption:
                     int blasts = body.Health.Fraction < 0.5f ? 7 : 5;
                     for (int i = 0; i < blasts; i++)

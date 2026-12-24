@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Zaron
 {
-    public enum RigStyle { Hero, Hollow, Brute, Caster }
+    public enum RigStyle { Hero, Hollow, Brute, Caster, Dragon }
     public enum Clip { Move, Slash, Overhead, Spin, Dodge, Windup, Strike, Stagger, Dead, Cast, CastUp, Invoke }
 
     /// <summary>
@@ -63,16 +63,20 @@ namespace Zaron
                 Destroy(wingR.gameObject);
                 Destroy(wingL.gameObject);
             }
-            wingR = Models.Create(model, bones[Chest], new Vector3(0.07f, 0.17f, -0.15f), 0f, 0.82f).transform;
-            wingL = Models.Create(model, bones[Chest], new Vector3(-0.07f, 0.17f, -0.15f), 0f, 0.82f).transform;
-            wingL.localScale = new Vector3(-0.82f, 0.82f, 0.82f);
+            bool dragon = style == RigStyle.Dragon;
+            float size = dragon ? 1.3f : 0.82f;
+            Vector3 root = dragon ? new Vector3(0.18f, 0.20f, -0.12f) : new Vector3(0.07f, 0.17f, -0.15f);
+            wingR = Models.Create(model, bones[Chest], root, 0f, size).transform;
+            wingL = Models.Create(model, bones[Chest], new Vector3(-root.x, root.y, root.z), 0f, size).transform;
+            wingL.localScale = new Vector3(-size, size, size);
         }
 
         void Flap()
         {
             if (wingR == null) return;
             float open = clip == Clip.Dodge || clip == Clip.Spin || clip == Clip.CastUp || clip == Clip.Invoke ? 1f : runBlend * 0.6f;
-            float fold = Mathf.Lerp(48f, 4f, open);
+            if (style == RigStyle.Dragon && (clip == Clip.Windup || clip == Clip.Strike)) open = 1f;
+            float fold = Mathf.Lerp(style == RigStyle.Dragon ? 58f : 48f, 4f, open);
             float beat = Mathf.Sin((Time.time + seed) * Mathf.Lerp(1.6f, 7f, runBlend)) * Mathf.Lerp(3f, 13f, open);
             wingR.localRotation = Quaternion.Euler(0f, fold, beat);
             wingL.localRotation = Quaternion.Euler(0f, -fold, -beat);
@@ -141,6 +145,11 @@ namespace Zaron
 
         void BuildPose()
         {
+            if (style == RigStyle.Dragon)
+            {
+                Beast();
+                return;
+            }
             Stand();
             switch (clip)
             {
@@ -157,6 +166,88 @@ namespace Zaron
                 case Clip.Invoke: Invoke(); break;
             }
             Cape();
+        }
+
+        /// <summary>
+        /// Dragão: os braços são as patas da frente e a capa é a cauda.
+        /// X positivo abaixa o pescoço; na cauda, levanta.
+        /// </summary>
+        void Beast()
+        {
+            float time = Time.time + seed;
+            float breath = Mathf.Sin(time * 1.5f), sway = Mathf.Sin(time * 1.1f);
+            float swing = Mathf.Sin(stride) * runBlend, lift = Mathf.Cos(stride) * runBlend;
+            hipsDrop = 0.02f + 0.03f * runBlend * Mathf.Abs(Mathf.Sin(stride));
+            Set(Hips, 0f, swing * 5f);
+            Set(Spine, breath * 0.8f, swing * -5f);
+            Set(Chest, breath * -1.2f, swing * -4f);
+            Set(Neck, 6f * runBlend + breath * 2f, sway * 10f);
+            Set(Head, breath * -2.5f, sway * 9f);
+            // Patas em diagonal, como todo quadrúpede.
+            Set(ArmL, swing * 26f);
+            Set(ArmR, swing * -26f);
+            Set(ThighL, swing * -24f);
+            Set(ThighR, swing * 24f);
+            Set(ForearmL, Mathf.Max(0f, -lift) * -34f);
+            Set(ForearmR, Mathf.Max(0f, lift) * -34f);
+            Set(ShinL, Mathf.Max(0f, lift) * 34f);
+            Set(ShinR, Mathf.Max(0f, -lift) * 34f);
+            Set(HandL, 0f);
+            Set(HandR, 0f);
+            Set(FootL, 0f);
+            Set(FootR, 0f);
+            Set(Cape1, 4f + breath * 2f, Mathf.Sin(time * 1.6f) * 13f);
+            Set(Cape2, 5f, Mathf.Sin(time * 1.6f - 0.8f) * 17f);
+            Set(Cape3, 7f, Mathf.Sin(time * 1.6f - 1.6f) * 21f);
+
+            if (clip == Clip.Windup)
+            {
+                // Empina e recolhe o pescoço antes de bater.
+                float raise = Mathf.SmoothStep(0f, 1f, progress * 1.7f);
+                Set(Hips, -20f * raise);
+                Set(Neck, -26f * raise);
+                Set(Head, 34f * raise);
+                Set(ArmL, -34f * raise);
+                Set(ArmR, -52f * raise);
+                Set(ForearmL, 40f * raise);
+                Set(ForearmR, 52f * raise);
+                Set(ThighL, 20f * raise);
+                Set(ThighR, 20f * raise);
+            }
+            else if (clip == Clip.Strike)
+            {
+                float hold = 1f - Mathf.SmoothStep(0f, 1f, (progress - 0.4f) / 0.6f);
+                Set(Hips, 7f * hold);
+                Set(Neck, 48f * hold);
+                Set(Head, -14f * hold);
+                Set(ArmL, -20f * hold);
+                Set(ArmR, -30f * hold);
+                Set(ThighL, -7f * hold);
+                Set(ThighR, -7f * hold);
+            }
+            else if (clip == Clip.Invoke)
+            {
+                // Puxa o ar para trás e sopra para a frente.
+                float inhale = Mathf.SmoothStep(0f, 1f, progress / 0.35f) * (1f - Mathf.SmoothStep(0f, 1f, (progress - 0.4f) / 0.12f));
+                float blow = Mathf.SmoothStep(0f, 1f, (progress - 0.42f) / 0.12f) * (1f - Mathf.SmoothStep(0f, 1f, (progress - 0.85f) / 0.15f));
+                Set(Chest, -10f * inhale);
+                Set(Neck, -30f * inhale + 40f * blow);
+                Set(Head, -10f * inhale - 26f * blow);
+            }
+            else if (clip == Clip.Stagger)
+            {
+                Set(Neck, -20f, 26f);
+                Set(Head, 10f, 20f, 14f);
+            }
+            else if (clip == Clip.Dead)
+            {
+                Set(Neck, 20f, 24f);
+                Set(Head, 24f, 12f);
+                Set(ArmL, -34f);
+                Set(ArmR, -20f);
+                Set(ThighL, 24f);
+                Set(ThighR, 34f);
+            }
         }
 
         /// <summary>Parado, andando ou correndo, conforme a velocidade.</summary>

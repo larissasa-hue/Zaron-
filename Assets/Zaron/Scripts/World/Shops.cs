@@ -20,7 +20,7 @@ namespace Zaron
     /// <summary>Comerciante: vende, compra e troca. O estoque se renova a cada chegada à cidade.</summary>
     public class Shop
     {
-        public enum Trade { Smith, Potions, Materials, Relics, Peddler }
+        public enum Trade { Smith, Potions, Materials, Relics, Peddler, Weapons, Armors, Clothes, Mystics, Rarities }
 
         public readonly Trade Kind;
         public readonly string Name;
@@ -29,33 +29,44 @@ namespace Zaron
         /// <summary>Outra página ligada a este morador, como FORJA ou ALQUIMIA.</summary>
         public readonly string Craft;
 
-        public Shop(Trade kind, string name, string craft)
+        /// <summary>m ou f, para o murmúrio da conversa.</summary>
+        public readonly string Voice;
+
+        Shop(Trade kind, string name, string voice, string craft = null)
         {
             Kind = kind;
             Name = name;
+            Voice = voice;
             Craft = craft;
         }
 
+        /// <summary>As onze lojas de cada cidade, sempre na mesma ordem.</summary>
         public static Shop[] ForCity(RegionId city)
         {
-            bool north = city == RegionId.Nevhara;
+            // Nome em Valdréa, Nevhara e Azhkar.
+            int at = city == RegionId.Nevhara ? 1 : city == RegionId.Azhkar ? 2 : 0;
             return new[]
             {
-                new Shop(Trade.Smith, north ? "Harl, o ferreiro" : "Dorvo, o ferreiro", "FORJA"),
-                new Shop(Trade.Potions, north ? "Sefra, a alquimista" : "Ilsene, a alquimista", "ALQUIMIA"),
-                new Shop(Trade.Potions, north ? "Mestre Oskan, dos elixires" : "Mestre Bruvo, dos elixires", "ALQUIMIA"),
-                new Shop(Trade.Materials, north ? "Runa, a caçadora" : "Tova, a catadora", null),
-                new Shop(Trade.Relics, north ? "Velka, a colecionadora" : "Ozren, o antiquário", null),
-                new Shop(Trade.Peddler, north ? "Jorik, o viajante" : "Kael, o mascate", null)
+                new Shop(Trade.Smith, new[] { "Dorvo, o ferreiro", "Harl, o ferreiro", "Karsa, a ferreira" }[at], at == 2 ? "f" : "m", "FORJA"),
+                new Shop(Trade.Potions, new[] { "Ilsene, a alquimista", "Sefra, a alquimista", "Nahla, a alquimista" }[at], "f", "ALQUIMIA"),
+                new Shop(Trade.Potions, new[] { "Mestre Bruvo, dos elixires", "Mestre Oskan, dos elixires", "Mestre Zubair, dos elixires" }[at], "m", "ALQUIMIA"),
+                new Shop(Trade.Materials, new[] { "Tova, a catadora", "Runa, a caçadora", "Hadia, a mineira" }[at], "f"),
+                new Shop(Trade.Relics, new[] { "Ozren, o antiquário", "Velka, a colecionadora", "Orrin, o guardião" }[at], at == 1 ? "f" : "m"),
+                new Shop(Trade.Peddler, new[] { "Kael, o mascate", "Jorik, o viajante", "Faruq, o mascate" }[at], "m"),
+                new Shop(Trade.Weapons, new[] { "Bastien, das armas", "Torvald, das armas", "Rodric, das armas" }[at], "m"),
+                new Shop(Trade.Armors, new[] { "Gorrim, das armaduras", "Ulfe, das armaduras", "Garrick, das armaduras" }[at], "m"),
+                new Shop(Trade.Clothes, new[] { "Lisbela, a costureira", "Inga, a tecelã", "Soraya, a costureira" }[at], "f"),
+                new Shop(Trade.Mystics, new[] { "Nuro, dos objetos místicos", "Ymir, dos objetos místicos", "Elzar, dos objetos místicos" }[at], "m"),
+                new Shop(Trade.Rarities, new[] { "Madame Vésper, das raridades", "Isgrid, das raridades", "Dama Quill, das raridades" }[at], "f")
             };
         }
 
-        /// <summary>Monta o estoque conforme o nível do jogador e a cidade.</summary>
-        public void Restock(int level, bool north)
+        /// <summary>Monta o estoque conforme o nível do jogador. tier: 0 Valdréa, 1 Nevhara, 2 Azhkar.</summary>
+        public void Restock(int level, int tier)
         {
             Stock.Clear();
             Swaps.Clear();
-            float luck = north ? 2.4f : 1.4f;
+            float luck = 1.4f + tier;
             switch (Kind)
             {
                 case Trade.Smith:
@@ -90,6 +101,35 @@ namespace Zaron
                     Swap("Artefato misterioso", "Rúnico ou melhor. Você só descobre depois.", new Recipe("", 0, 0, 5, -1, 0, 0, 0, 0, 4), delegate(PlayerStats p) { p.TakeItem(Item.Roll(p.Level + 1, 9f, ItemSlot.Relic)); });
                     break;
 
+                case Trade.Weapons:
+                case Trade.Armors:
+                case Trade.Clothes:
+                    ItemSlot slot = Kind == Trade.Weapons ? ItemSlot.Weapon : Kind == Trade.Armors ? ItemSlot.Armor : ItemSlot.Cloth;
+                    // Dos comuns e baratos aos raros e caros.
+                    for (int i = 0; i < 6; i++) AddGear(slot, level + i / 3, i < 2 ? 0.3f : luck * (0.6f + 0.35f * i));
+                    int cloth = Kind == Trade.Clothes ? 3 : 0, metal = Kind == Trade.Clothes ? 0 : 3;
+                    Swap("Peça rúnica ou divina", "Feita com o que você trouxer.", new Recipe("", 0, 0, 2, -1, 0, metal, 2 + cloth, 0, 1), delegate(PlayerStats p) { p.TakeItem(Item.Roll(p.Level + 1, 8f, slot)); });
+                    break;
+
+                case Trade.Mystics:
+                    for (int i = 0; i < Catalog.Mystics.Length; i++)
+                    {
+                        MysticKind kind = (MysticKind)i;
+                        Mystic entry = Catalog.Mystics[i];
+                        Sell(entry.Name, entry.Effect, entry.Price, delegate(PlayerStats p) { p.GiveMystic(kind, 1); });
+                    }
+                    Swap("2 Frasco de Brasa", "", new Recipe("", 0, 1, 0, -1, 0, 1, 0, 2, 0), delegate(PlayerStats p) { p.GiveMystic(MysticKind.Ember, 2); });
+                    Swap("2 Lanterna dos Mortos", "", new Recipe("", 0, 0, 0, -1, 0, 0, 0, 3, 2), delegate(PlayerStats p) { p.GiveMystic(MysticKind.Lantern, 2); });
+                    break;
+
+                case Trade.Rarities:
+                    AddItem(Item.Legend(level + 1), 5);
+                    for (int i = 0; i < 4; i++) AddItem(Item.Roll(level + 1, 7f), 4);
+                    Swap("Lendário à sua sorte", "Ela fecha os olhos e escolhe por você.", new Recipe("", 0, 0, 10, -1, 0, 4, 4, 4, 8), delegate(PlayerStats p) { p.TakeItem(Item.Legend(p.Level + 1)); });
+                    Swap("Lendário escolhido pelo dragão", "Uma lágrima abre a última caixa.", new Recipe("", 0, 0, 0, -1, 0, 0, 0, 0, 0, 1), delegate(PlayerStats p) { p.TakeItem(Item.Legend(p.Level + 3)); });
+                    if (tier == 2) Sell("Lágrima de Dragão", "Ela não diz como conseguiu.", 1200, delegate(PlayerStats p) { p.AddMaterial(MaterialKind.Tear, 1); });
+                    break;
+
                 default:
                     AddGear(ItemSlot.Weapon, level + 1, luck * 2f);
                     Swap("1 estilhaço divino", "", new Recipe("", 0, 0, 0, -1, 0, 1, 1, 2, 0), delegate(PlayerStats p) { p.BuyShards(1); });
@@ -102,8 +142,12 @@ namespace Zaron
 
         void AddGear(ItemSlot slot, int level, float luck)
         {
-            Item item = Item.Roll(level, luck, slot);
-            Stock.Add(new Offer { Title = item.Name, Text = item.Describe(), Price = Coins(item.Value * 3), Item = item });
+            AddItem(Item.Roll(level, luck, slot), 3);
+        }
+
+        void AddItem(Item item, int markup)
+        {
+            Stock.Add(new Offer { Title = item.Name, Text = item.Describe(), Price = Coins(item.Value * markup), Item = item });
         }
 
         void Sell(string title, string text, int gold, Action<PlayerStats> give)

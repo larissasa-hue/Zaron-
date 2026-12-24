@@ -12,12 +12,12 @@ namespace Zaron
         public readonly string Name;
         public readonly int Gold, Herbs, Shards, Trophy, TrophyCount;
 
-        /// <summary>Ferro, couro, osso e essência, na ordem de MaterialKind.</summary>
+        /// <summary>Ferro, couro, osso, essência e lágrima, na ordem de MaterialKind.</summary>
         public readonly int[] Materials;
 
-        public Recipe(string name, int gold, int herbs, int shards, int trophy, int trophyCount, int iron = 0, int leather = 0, int bone = 0, int essence = 0)
+        public Recipe(string name, int gold, int herbs, int shards, int trophy, int trophyCount, int iron = 0, int leather = 0, int bone = 0, int essence = 0, int tear = 0)
         {
-            Materials = new[] { iron, leather, bone, essence };
+            Materials = new[] { iron, leather, bone, essence, tear };
             Name = name;
             Gold = gold;
             Herbs = herbs;
@@ -60,13 +60,27 @@ namespace Zaron
         public Item Weapon { get; private set; }
         public Item Armor { get; private set; }
         public Item Relic { get; private set; }
+        public Item Cloth { get; private set; }
+
+        /// <summary>Objetos místicos, na ordem de MysticKind, e o que está no atalho.</summary>
+        public readonly int[] Mystics = new int[Catalog.Mystics.Length];
+        public MysticKind Quick { get; set; }
+        public float LuckFactor { get { return Time.time < luckUntil ? 2.2f : 1f; } }
+
+        /// <summary>O que o jogador já teve na mão e quantos de cada monstro já venceu. Alimenta o Códice.</summary>
+        public readonly HashSet<string> Known = new HashSet<string>();
+        public readonly Dictionary<string, int> Slain = new Dictionary<string, int>();
+
+        /// <summary>Casa de Azhkar a quem jurou: 0 nenhuma, 1 Orveth, 2 Talmir, 3 Sarhen.</summary>
+        public int House { get; private set; }
+        public bool TearRite { get; private set; }
 
         /// <summary>Mochila: equipamentos soltos pelos monstros. Baú: guardados na cidade.</summary>
         public const int BagSize = 16;
         public const int ChestSize = 40;
         public readonly List<Item> Bag = new List<Item>();
         public readonly List<Item> Chest = new List<Item>();
-        public readonly int[] Materials = new int[4];
+        public readonly int[] Materials = new int[5];
         public bool BagFull { get { return Bag.Count >= BagSize; } }
 
         /// <summary>Chance de golpe crítico dada pelo artefato, de 0 a 1.</summary>
@@ -78,7 +92,7 @@ namespace Zaron
         public int Strength { get; private set; }
         public int Vitality { get; private set; }
 
-        /// <summary>Machado épico e asas construídos na forja, de 0 a 3.</summary>
+        /// <summary>Machado épico e asas construídos na forja, de 0 a 4.</summary>
         public int AxeRank { get; private set; }
         public int WingRank { get; private set; }
 
@@ -88,7 +102,7 @@ namespace Zaron
         public bool SecondBreath { get; private set; }
 
         /// <summary>Troféus de cada chefe, na ordem de EnemyKind.Bosses.</summary>
-        public readonly int[] Trophies = new int[3];
+        public readonly int[] Trophies = new int[EnemyKind.Bosses.Length];
         public int Stage { get { return HeroClass.StageFor(Level); } }
 
         public int PowerElixirs { get; private set; }
@@ -102,14 +116,14 @@ namespace Zaron
         public bool IsDead { get { return health.IsDead; } }
         public Health Health { get { return health; } }
         public string Title { get { return Hero.TitleFor(Level, Female); } }
-        public float SpeedFactor { get { return (RiteActive ? 1.2f : 1f) * (1f + 0.07f * WingRank); } }
+        public float SpeedFactor { get { return (RiteActive ? 1.2f : 1f) * (1f + 0.07f * WingRank) * (1f + 0.01f * Mathf.Min(30, Cloth != null ? Cloth.Power : 0)); } }
 
         public int Damage
         {
             get
             {
                 float total = Hero.Damage + Hero.DamagePerLevel * (Level - 1) + (Weapon != null ? Weapon.Power : 0) + 4 * WeaponRank + 9 * AxeRank;
-                total *= (1f + 0.06f * Strength) * (1f + 0.08f * Stage);
+                total *= (1f + 0.06f * Strength) * (1f + 0.08f * Stage) * (House == 1 ? 1.1f : 1f) * (TearRite ? 1.1f : 1f);
                 if (PowerElixirActive) total *= 1.3f;
                 if (RiteActive) total *= 1.35f;
                 return Mathf.RoundToInt(total);
@@ -136,7 +150,7 @@ namespace Zaron
 
         Health health;
         Hud hud;
-        float nextPotion, powerUntil, stoneUntil, riteUntil, shoutUntil, blessUntil, breathReady, sapTimer;
+        float nextPotion, powerUntil, stoneUntil, riteUntil, shoutUntil, blessUntil, breathReady, sapTimer, luckUntil;
         bool saved;
 
         void Awake()
@@ -192,7 +206,7 @@ namespace Zaron
         int MaxHealthNow()
         {
             float total = Hero.Health + Hero.HealthPerLevel * (Level - 1) + (Armor != null ? Armor.Power : 0) + 12 * ArmorRank + 10 * Vitality + 25 * HeartRites + 25 * WingRank;
-            total *= 1f + 0.08f * Stage;
+            total *= (1f + 0.08f * Stage) * (House == 2 ? 1.12f : 1f) * (TearRite ? 1.15f : 1f);
             return Mathf.RoundToInt(total * (blessUntil > 0f ? 1.25f : 1f));
         }
 
@@ -218,6 +232,17 @@ namespace Zaron
             return final;
         }
 
+        /// <summary>Fala do herói em um balão.</summary>
+        public void Speak(string text)
+        {
+            if (hud != null) hud.Speak(transform, 2.5f, text, Hero.ResourceColor);
+        }
+
+        public void Warn(string text)
+        {
+            hud.Loot(text, new Color(1f, 0.55f, 0.4f));
+        }
+
         void Notify(Goal goal, int amount)
         {
             if (Progressed != null) Progressed(goal, amount);
@@ -238,6 +263,7 @@ namespace Zaron
                 Level++;
                 health.ChangeMax(MaxHealthNow());
                 health.Heal(health.Max);
+                Sound.Play("nivel", 0.9f);
                 Effects.Pillar(transform.position, Element.Holy, 1f);
                 if (Title != before) Effects.Burst(transform.position + Vector3.up, Element.Holy, 4f);
                 hud.Announce(Title != before ? "EVOLUÇÃO: " + Title.ToUpper() : "NÍVEL " + Level, new Color(1f, 0.8f, 0.35f));
@@ -246,7 +272,9 @@ namespace Zaron
 
         public void AddGold(int amount)
         {
+            if (House == 3) amount += amount / 4;
             Gold += amount;
+            Sound.Play("moeda", 0.5f);
             Say("+" + amount + " ouro", new Color(1f, 0.8f, 0.3f), 26);
             Notify(Goal.Gold, amount);
         }
@@ -254,6 +282,7 @@ namespace Zaron
         public void AddHerbs(int amount)
         {
             Herbs += amount;
+            Sound.Play("flor", 0.7f);
             Say("+" + amount + " flor-de-cinza", new Color(0.8f, 0.55f, 1f), 26);
             Notify(Goal.Herbs, amount);
         }
@@ -261,6 +290,7 @@ namespace Zaron
         public void AddShards(int amount)
         {
             Shards += amount;
+            Sound.Play("estilhaco", 0.7f);
             Say("+" + amount + " estilhaço divino", new Color(0.5f, 0.8f, 1f), 26);
             Notify(Goal.Shards, amount);
         }
@@ -275,18 +305,26 @@ namespace Zaron
         public void AddMaterial(MaterialKind kind, int amount)
         {
             Materials[(int)kind] += amount;
-            Say("+" + amount + " " + Item.MaterialNames[(int)kind], new Color(0.82f, 0.76f, 0.66f), 26);
+            bool tear = kind == MaterialKind.Tear;
+            Sound.Play(tear ? "lagrima" : "material", tear ? 1f : 0.5f);
+            Say("+" + amount + " " + Item.MaterialNames[(int)kind], tear ? new Color(0.45f, 0.85f, 1f) : new Color(0.82f, 0.76f, 0.66f), tear ? 40 : 26);
+            if (tear)
+            {
+                hud.Loot("Lágrima de Dragão: o material mais raro. Use na forja e nos rituais.", new Color(0.45f, 0.85f, 1f));
+                Notify(Goal.Tears, amount);
+            }
         }
 
         Item Worn(ItemSlot slot)
         {
-            return slot == ItemSlot.Weapon ? Weapon : slot == ItemSlot.Armor ? Armor : Relic;
+            return slot == ItemSlot.Weapon ? Weapon : slot == ItemSlot.Armor ? Armor : slot == ItemSlot.Cloth ? Cloth : Relic;
         }
 
         void Wear(Item item)
         {
             if (item.Slot == ItemSlot.Weapon) Weapon = item;
             else if (item.Slot == ItemSlot.Relic) Relic = item;
+            else if (item.Slot == ItemSlot.Cloth) Cloth = item;
             else Armor = item;
             health.ChangeMax(MaxHealthNow());
         }
@@ -297,6 +335,8 @@ namespace Zaron
         /// </summary>
         public void TakeItem(Item item)
         {
+            Learn(item);
+            Sound.Play("item", 0.8f);
             Item current = Worn(item.Slot);
             Item spare = item;
             if (current == null || item.Power > current.Power)
@@ -311,9 +351,18 @@ namespace Zaron
             else Bag.Add(spare);
         }
 
+        void Learn(Item item)
+        {
+            if (item.Base != null) Known.Add(item.Base.Name);
+        }
+
+        /// <summary>Peça vestida em cada parte do corpo.</summary>
+        public Item Wearing(ItemSlot slot) { return Worn(slot); }
+
         public void Equip(Item item)
         {
             if (!Bag.Remove(item)) return;
+            Sound.Play("equipar");
             Item current = Worn(item.Slot);
             Wear(item);
             if (current != null) Bag.Add(current);
@@ -332,11 +381,12 @@ namespace Zaron
 
         // ---------- comércio ----------
 
-        public static readonly int[] MaterialValue = { 8, 7, 5, 14 };
+        public static readonly int[] MaterialValue = { 8, 7, 5, 14, 220 };
 
         public void Sell(Item item)
         {
             if (!Bag.Remove(item)) return;
+            Sound.Play("troca");
             EarnGold(item.Value);
             Notify(Goal.Trade, 1);
         }
@@ -345,6 +395,7 @@ namespace Zaron
         {
             if (Materials[(int)kind] <= 0) return;
             Materials[(int)kind]--;
+            Sound.Play("troca");
             EarnGold(MaterialValue[(int)kind]);
             Notify(Goal.Trade, 1);
         }
@@ -358,8 +409,10 @@ namespace Zaron
         {
             if (!CanBuy(offer)) return;
             Pay(offer.Price);
+            Sound.Play("troca");
             if (offer.Item != null)
             {
+                Learn(offer.Item);
                 Bag.Add(offer.Item);
                 offer.Sold = true;
             }
@@ -398,10 +451,19 @@ namespace Zaron
             Say("+" + amount, new Color(0.4f, 1f, 0.45f), fraction > 0.1f ? 40 : 24);
         }
 
+        /// <summary>Dá um frasco a alguém. Devolve false se não houver nenhum.</summary>
+        public bool GiveAwayPotion()
+        {
+            if (Potions <= 0) return false;
+            Potions--;
+            return true;
+        }
+
         public void DrinkPotion()
         {
             if (Potions <= 0 || Time.time < nextPotion || health.IsDead || health.Fraction >= 1f) return;
             Potions--;
+            Sound.Play("frasco");
             nextPotion = Time.time + PotionCooldown;
             Heal(0.45f);
         }
@@ -410,6 +472,7 @@ namespace Zaron
         {
             if (PowerElixirs <= 0 || PowerElixirActive || IsDead) return;
             PowerElixirs--;
+            Sound.Play("frasco");
             powerUntil = Time.time + ElixirTime;
             hud.Loot("Elixir da Força: +30% de dano por 45 segundos", new Color(1f, 0.55f, 0.25f));
         }
@@ -418,6 +481,7 @@ namespace Zaron
         {
             if (StoneElixirs <= 0 || StoneElixirActive || IsDead) return;
             StoneElixirs--;
+            Sound.Play("frasco");
             stoneUntil = Time.time + ElixirTime;
             hud.Loot("Elixir de Pedra: 30% menos dano recebido por 45 segundos", new Color(0.75f, 0.78f, 0.85f));
         }
@@ -472,6 +536,7 @@ namespace Zaron
         {
             if (!Pay(WeaponPrice(WeaponRank))) return;
             WeaponRank++;
+            Sound.Play("forja");
             Notify(Goal.Forge, 1);
         }
 
@@ -479,6 +544,7 @@ namespace Zaron
         {
             if (!Pay(ArmorPrice(ArmorRank))) return;
             ArmorRank++;
+            Sound.Play("forja");
             health.ChangeMax(MaxHealthNow());
             Notify(Goal.Forge, 1);
         }
@@ -487,6 +553,7 @@ namespace Zaron
         {
             if (!Pay(StrengthPrice(Strength))) return;
             Strength++;
+            Sound.PlayAny(Female ? "fala_f" : "fala_m", 4);
             Notify(Goal.Forge, 1);
         }
 
@@ -495,18 +562,21 @@ namespace Zaron
         {
             new Recipe("Ceifa-Cangas", 90, 0, 4, -1, 0, 4, 2),
             new Recipe("Fende-Sinos", 220, 0, 8, 0, 1, 8, 4),
-            new Recipe("Quebra-Deuses", 480, 0, 14, 2, 1, 12, 5, 0, 5)
+            new Recipe("Quebra-Deuses", 480, 0, 14, 2, 1, 12, 5, 0, 5),
+            new Recipe("Pranto de Dragão", 950, 0, 20, 5, 1, 16, 6, 0, 8, 3)
         };
         public static readonly Recipe[] Wings =
         {
             new Recipe("Asas de Corvo", 140, 3, 6, 0, 1, 0, 5, 5),
             new Recipe("Asas Espectrais", 300, 6, 10, 1, 1, 0, 6, 8, 5),
-            new Recipe("Asas do Deus Caído", 600, 10, 16, 2, 1, 6, 8, 8, 8)
+            new Recipe("Asas do Deus Caído", 600, 10, 16, 2, 1, 6, 8, 8, 8),
+            new Recipe("Asas de Vhalgaroth", 1100, 12, 22, 5, 1, 6, 14, 10, 10, 4)
         };
 
         bool Build(Recipe recipe)
         {
             if (!Pay(recipe)) return false;
+            Sound.Play("forja");
             hud.Announce(recipe.Name.ToUpper(), new Color(1f, 0.72f, 0.3f));
             Notify(Goal.Forge, 1);
             return true;
@@ -549,8 +619,63 @@ namespace Zaron
             FinishRite("RITUAL DO SEGUNDO FÔLEGO");
         }
 
+        public static readonly Recipe TearPrice = new Recipe("", 400, 10, 12, -1, 0, 0, 0, 8, 6, 3);
+
+        public void RiteOfTears()
+        {
+            if (TearRite || !Pay(TearPrice)) return;
+            TearRite = true;
+            health.ChangeMax(MaxHealthNow());
+            FinishRite("RITUAL DAS LÁGRIMAS");
+        }
+
+        /// <summary>Juramento a uma das casas de Azhkar. Só acontece uma vez.</summary>
+        public void Swear(int house)
+        {
+            if (House != 0) return;
+            House = house;
+            health.ChangeMax(MaxHealthNow());
+            Sound.Play("missao");
+            hud.Announce("JURAMENTO FEITO", new Color(1f, 0.6f, 0.3f));
+            Notify(Goal.Oath, 1);
+        }
+
+        // ---------- objetos místicos ----------
+
+        public void GiveMystic(MysticKind kind, int amount)
+        {
+            if (Mystics[(int)Quick] == 0) Quick = kind;
+            Mystics[(int)kind] += amount;
+            Known.Add(Catalog.Mystics[(int)kind].Name);
+        }
+
+        public void SpendMystic(MysticKind kind)
+        {
+            Mystics[(int)kind]--;
+            if (Mystics[(int)kind] > 0) return;
+            for (int i = 0; i < Mystics.Length; i++) if (Mystics[i] > 0) { Quick = (MysticKind)i; return; }
+        }
+
+        public void LightCandle() { luckUntil = Time.time + 90f; }
+
+        /// <summary>Bênção de estrada ou voo: um pouco de força por um tempo.</summary>
+        public void Embolden(float seconds) { powerUntil = Mathf.Max(powerUntil, Time.time + seconds); }
+
+        /// <summary>Preço ou perigo da estrada. Nunca mata.</summary>
+        public void LoseHealth(float fraction)
+        {
+            int amount = Mathf.Min(health.Current - 1, Mathf.RoundToInt(health.Max * fraction));
+            if (amount > 0) health.TakeDamage(amount);
+        }
+
+        public bool TryPay(Recipe price)
+        {
+            return Pay(price);
+        }
+
         void FinishRite(string name)
         {
+            Sound.Play("ritual");
             Effects.Pillar(transform.position, Element.Spirit, 1.6f);
             Effects.Burst(transform.position + Vector3.up * 0.5f, Element.Spirit, 3f);
             hud.Announce(name, new Color(0.35f, 0.95f, 0.7f));
@@ -561,6 +686,7 @@ namespace Zaron
         {
             if (Potions >= MaxPotions || !Pay(PotionPrice)) return;
             Potions++;
+            Sound.Play("frasco");
             Notify(Goal.Brew, 1);
         }
 
@@ -568,6 +694,7 @@ namespace Zaron
         {
             if (!Pay(ElixirPrice)) return;
             PowerElixirs++;
+            Sound.Play("frasco");
             Notify(Goal.Brew, 1);
         }
 
@@ -575,6 +702,7 @@ namespace Zaron
         {
             if (!Pay(ElixirPrice)) return;
             StoneElixirs++;
+            Sound.Play("frasco");
             Notify(Goal.Brew, 1);
         }
 
@@ -582,6 +710,7 @@ namespace Zaron
         {
             if (!Pay(VitalityPrice)) return;
             Vitality++;
+            Sound.Play("frasco");
             health.ChangeMax(MaxHealthNow());
             Notify(Goal.Brew, 1);
         }

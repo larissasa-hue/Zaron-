@@ -47,7 +47,7 @@ namespace Zaron
         public EnemyKind Kind { get; private set; }
         public Health Health { get { return health; } }
         public bool IsDead { get { return health.IsDead; } }
-        public float Radius { get { return 0.4f * Kind.Scale; } }
+        public float Radius { get { return 0.4f * Kind.Scale * Kind.Girth; } }
 
         public event Action<EnemyAI, int, bool> Hit;
         public event Action<EnemyAI> Killed;
@@ -80,6 +80,7 @@ namespace Zaron
             figure = visual.transform;
             Enter(State.Rise);
             figure.localPosition = Vector3.down * 2f;
+            if (kind.Boss || UnityEngine.Random.value < 0.4f) Growl(kind.Boss ? 1f : 0.55f);
 
             if (!kind.Boss) // a vida do chefe aparece no topo da tela
             {
@@ -136,7 +137,8 @@ namespace Zaron
             {
                 case State.Dead:
                     float fall = Mathf.Clamp01(stateTime / 0.4f);
-                    figure.localRotation = Quaternion.Euler(-86f * fall * fall, 0f, 0f);
+                    // Quem anda em quatro patas tomba de lado.
+                    figure.localRotation = Kind.Style == RigStyle.Dragon ? Quaternion.Euler(0f, 0f, 80f * fall * fall) : Quaternion.Euler(-86f * fall * fall, 0f, 0f);
                     figure.localPosition = Vector3.up * (0.12f * fall - 0.6f * Mathf.Clamp01(stateTime - DeathTime + 1f));
                     if (stateTime >= DeathTime) Destroy(gameObject);
                     return;
@@ -195,6 +197,8 @@ namespace Zaron
             if (state != State.Chase || target.IsDead) return false;
             Enter(State.Special);
             special = effect;
+            Growl(1f);
+            Barks.Enemy(this, 0.7f);
             rig.Flash(WindupColor, true);
             return true;
         }
@@ -215,6 +219,8 @@ namespace Zaron
         void StartWindup()
         {
             Enter(State.Windup);
+            Sound.PlayAt((Kind.Voice == "chefe" ? "bruto" : Kind.Voice) + "_ataque", transform.position, 0.6f);
+            Barks.Enemy(this, Kind.Boss ? 0.35f : 0.12f);
             rig.Flash(WindupColor, true);
             if (warning != null) warning.gameObject.SetActive(true);
         }
@@ -228,6 +234,7 @@ namespace Zaron
             Enter(State.Recover);
             if (reached) target.TakeDamage(damage);
             if (!slam) return;
+            Sound.PlayAt("impacto", transform.position, 0.8f);
             Effects.Dust(transform.position + transform.forward * (1.2f * Kind.Scale), Kind.SlamRadius, 26);
             if (Slammed != null) Slammed();
         }
@@ -236,6 +243,8 @@ namespace Zaron
         {
             if (!health.TakeDamage(amount)) return;
             if (Hit != null) Hit(this, amount, critical);
+            if (critical) Sound.PlayAt("critico", transform.position, 0.7f);
+            else Sound.PlayAnyAt("acerto", 3, transform.position, 0.6f);
             Vector3 wound = transform.position + Vector3.up * (1.2f * Kind.Scale) - direction * Radius;
             if (element == Element.Steel) Effects.Blood(wound, direction, critical ? 1.6f : 1f);
             else Effects.Trail(wound, element, 0.8f * Kind.Scale);
@@ -281,9 +290,17 @@ namespace Zaron
         {
             alive.Remove(this);
             body.enabled = false;
+            Sound.PlayAt(Kind.Voice == "chefe" ? "chefe" : Kind.Voice == "dragao" ? "dragao_choro" : Kind.Voice + "_morte", transform.position, Kind.Boss ? 1f : 0.6f);
             Enter(State.Dead);
             Effects.Stain(transform.position - transform.forward * Kind.Scale, 2.2f * Kind.Scale);
             if (Killed != null) Killed(this);
+        }
+
+        void Growl(float volume)
+        {
+            if (Kind.Voice == "oco") Sound.PlayAnyAt("oco", 3, transform.position, volume);
+            else if (Kind.Voice == "bruto") Sound.PlayAnyAt("bruto", 2, transform.position, volume);
+            else Sound.PlayAt(Kind.Voice, transform.position, volume);
         }
 
         void Enter(State next)

@@ -65,10 +65,11 @@ namespace Zaron
             skin.sharedMaterials = model.Materials;
             skin.bones = bones;
             skin.rootBone = figure.transform;
-            skin.localBounds = new Bounds(Vector3.up * 1.2f, Vector3.one * 4.5f);
+            skin.localBounds = new Bounds(Vector3.up * 1.2f, Vector3.one * 6.6f);
 
             Rig rig = figure.AddComponent<Rig>();
             rig.Setup(bones, skin, style);
+            if (style == RigStyle.Dragon) rig.SetWings("AsaDragao");
             if (Exists("Arma" + name)) rig.SetWeapon("Arma" + name);
             return rig;
         }

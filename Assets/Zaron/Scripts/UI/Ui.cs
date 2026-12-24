@@ -128,6 +128,7 @@ namespace Zaron
                 if (!button.Rect.gameObject.activeInHierarchy) continue;
                 if (Modal != null && !button.Rect.IsChildOf(Modal)) continue;
                 if (!RectTransformUtility.RectangleContainsScreenPoint(button.Rect, position)) continue;
+                Sound.Play("clique", 0.6f);
                 button.Action();
                 return true;
             }

@@ -49,6 +49,8 @@ namespace Zaron
         EnemyAI pointerTarget;
         bool pointerWasHeld;
         float auraTimer;
+        float stride;
+        bool lowWarned;
 
         public void Setup(GameInput gameInput, IsoCamera gameCamera, Rig visual)
         {
@@ -139,7 +141,33 @@ namespace Zaron
             }
             Aura();
             rig.Speed = velocity.magnitude;
+            Steps(velocity.magnitude);
             body.Move((velocity + Vector3.down * 8f) * Time.deltaTime);
+        }
+
+        /// <summary>Som dos passos e aviso falado de vida baixa.</summary>
+        void Steps(float pace)
+        {
+            stride += action == Action.Dodge ? 0f : pace * Time.deltaTime;
+            if (stride > 2.1f)
+            {
+                stride = 0f;
+                Sound.PlayAny("passo", 2, 0.35f);
+            }
+            bool low = health.Fraction < 0.3f;
+            if (low && !lowWarned) Barks.Hero(stats, HeroMoment.Hurt, 1f);
+            if (low || health.Fraction > 0.6f) lowWarned = low;
+        }
+
+        /// <summary>Lanterna dos Mortos: fantasmas em todas as direções.</summary>
+        public void ReleaseGhosts(int count)
+        {
+            Sound.Play("fantasma");
+            for (int i = 0; i < count; i++)
+            {
+                Vector3 way = Quaternion.Euler(0f, i * 360f / count, 0f) * transform.forward;
+                Projectile.Launch(this, transform.position + way + Vector3.up * 1.1f, way, null, Element.Spirit, 8.5f, 1.5f, 1.3f, 260f, true);
+            }
         }
 
         /// <summary>Mouse: anda até o cursor ou persegue e ataca o inimigo apontado.</summary>
@@ -195,6 +223,7 @@ namespace Zaron
             transform.rotation = Quaternion.LookRotation(dodgeDirection);
             rig.Play(Clip.Dodge);
             Effects.Dust(transform.position, 0.5f, 5);
+            Sound.Play(stats.WingRank > 0 ? "bater_asas" : "esquiva", 0.7f);
             nextDodge = Time.time + dodgeCooldown * (1f - 0.18f * stats.WingRank);
             health.Invulnerable = true;
         }
@@ -203,6 +232,8 @@ namespace Zaron
         {
             Begin(Action.Attack);
             overhead = !overhead; // alterna corte lateral e golpe de cima
+            if (!hero.Ranged) Sound.PlayAny("golpe", 3, 0.7f);
+            if (Random.value < 0.25f) Sound.Play(stats.Female || hero.Id == HeroId.Priestess ? "esforco_f" : "esforco_m", 0.35f);
             FaceTarget(hero.Ranged ? hero.AttackRange + 1f : 4f);
         }
 
@@ -236,6 +267,7 @@ namespace Zaron
         {
             EnemyAI target = FaceTarget(hero.AttackRange + 1f);
             Vector3 from = transform.position + transform.forward * 0.9f + Vector3.up * 1.25f;
+            Sound.Play(hero.Id == HeroId.Mage ? "raio" : hero.Id == HeroId.Priestess ? "luz" : "fantasma", 0.4f);
             switch (hero.Id)
             {
                 case HeroId.Mage:
@@ -253,6 +285,8 @@ namespace Zaron
         void StartSkill()
         {
             Begin(hero.Id == HeroId.Warrior ? Action.Spin : Action.Cast);
+            Sound.Play(hero.Id == HeroId.Warrior ? "golpe3" : hero.Id == HeroId.Mage ? "fogo" : hero.Id == HeroId.Priestess ? "luz" : "fantasma", 0.8f);
+            Barks.Hero(stats, HeroMoment.Skill, 0.3f);
             if (hero.Ranged) FaceTarget(12f);
         }
 
@@ -294,6 +328,8 @@ namespace Zaron
         void CastPower()
         {
             hitsDone = 1;
+            Sound.Play(hero.Id == HeroId.Mage ? "gelo" : hero.Id == HeroId.Priestess ? "luz" : hero.Id == HeroId.Shaman ? "fantasma" : "impacto", 0.9f);
+            Barks.Hero(stats, HeroMoment.Power, 0.6f);
             Vector3 center = transform.position + Vector3.up * 0.8f;
             switch (hero.Id)
             {

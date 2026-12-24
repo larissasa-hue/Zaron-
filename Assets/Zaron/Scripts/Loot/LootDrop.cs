@@ -17,7 +17,7 @@ namespace Zaron
         Item item;
         int amount = 1;
         MaterialKind material;
-        static readonly string[] MaterialModels = { "MatFerro", "MatCouro", "MatOsso", "MatEssencia" };
+        static readonly string[] MaterialModels = { "MatFerro", "MatCouro", "MatOsso", "MatEssencia", "MatLagrima" };
         float age;
         float range = 2.6f;
         Transform icon;
@@ -64,6 +64,11 @@ namespace Zaron
             LootDrop drop = Create("Material", Kind.Material, position, player);
             drop.material = kind;
             drop.amount = amount;
+            if (kind == MaterialKind.Tear)
+            {
+                Effects.Disc("Brilho", drop.transform, 0.9f, new Color(0.15f, 0.55f, 1f, 0.5f)).transform.localPosition = Vector3.up * 0.07f;
+                Shapes.CreateGlow(PrimitiveType.Cylinder, "Feixe", drop.transform, Vector3.up * 5f, new Vector3(0.12f, 5f, 0.12f), new Color(0.25f, 0.7f, 1f, 0.4f));
+            }
             drop.icon = Models.Create(MaterialModels[(int)kind], drop.transform, Vector3.up * 0.05f, 0f, 1.5f).transform;
         }
 
@@ -72,7 +77,7 @@ namespace Zaron
             LootDrop drop = Create("Item", Kind.Gear, position, player);
             drop.item = item;
             Color color = Item.ColorOf(item.Rarity);
-            string model = item.Slot == ItemSlot.Weapon ? "ItemEspada" : item.Slot == ItemSlot.Armor ? "ItemCouraca" : "MatEssencia";
+            string model = item.Slot == ItemSlot.Weapon ? "ItemEspada" : item.Slot == ItemSlot.Armor ? "ItemCouraca" : item.Slot == ItemSlot.Cloth ? "MatCouro" : "MatEssencia";
             drop.icon = Models.Create(model, drop.transform, Vector3.up * 0.3f, 0f, 1.25f).transform;
             Effects.Disc("Brilho", drop.transform, 0.75f, new Color(color.r, color.g, color.b, 0.3f)).transform.localPosition = Vector3.up * 0.07f;
 
@@ -133,6 +138,8 @@ namespace Zaron
     public class Chest : MonoBehaviour
     {
         PlayerStats player;
+        /// <summary>Ligado no Ninho: os baús de lá podem ter lágrimas.</summary>
+        public static bool Tears { get; set; }
 
         public static Chest Place(Vector3 position, PlayerStats player)
         {
@@ -150,12 +157,20 @@ namespace Zaron
             if (offset.magnitude > 1.5f) return;
 
             Vector3 place = transform.position;
+            Sound.PlayAt("bau", place, 0.9f);
             Effects.Burst(place + Vector3.up * 0.6f, Element.Holy, 1.2f);
             Effects.Dust(place, 0.8f, 8);
             for (int i = 0; i < 3; i++) LootDrop.DropGold(place + Around(), Random.Range(8, 16) + player.Level * 2, player);
             LootDrop.DropShard(place + Around(), player, false);
             LootDrop.DropMaterial(place + Around(), (MaterialKind)Random.Range(0, 4), Random.Range(2, 4), player);
-            if (Random.value < 0.5f) LootDrop.DropItem(place + Around(), Item.Roll(player.Level, 1.5f), player);
+            if (Random.value < 0.5f) LootDrop.DropItem(place + Around(), Item.Roll(player.Level, 1.5f * player.LuckFactor), player);
+            if (Random.value < 0.3f)
+            {
+                MysticKind found = (MysticKind)Random.Range(0, Catalog.Mystics.Length);
+                player.GiveMystic(found, 1);
+                player.Speak("Um achado: " + Catalog.Mystics[(int)found].Name + ".");
+            }
+            if (Tears && Random.value < 0.3f) LootDrop.DropMaterial(place + Around(), MaterialKind.Tear, 1, player);
             Destroy(gameObject);
         }
 

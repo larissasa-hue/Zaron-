@@ -4,11 +4,11 @@ using UnityEngine;
 
 namespace Zaron
 {
-    public enum ItemSlot { Weapon, Armor, Relic }
-    public enum Rarity { Worn, Forged, Runic, Divine }
+    public enum ItemSlot { Weapon, Armor, Relic, Cloth }
+    public enum Rarity { Worn, Forged, Runic, Divine, Legendary }
 
-    /// <summary>Materiais que os monstros soltam e os comerciantes vendem.</summary>
-    public enum MaterialKind { Iron, Leather, Bone, Essence }
+    /// <summary>Materiais que os monstros soltam e os comerciantes vendem. A lágrima só vem dos dragões.</summary>
+    public enum MaterialKind { Iron, Leather, Bone, Essence, Tear }
 
     public class Item
     {
@@ -16,44 +16,79 @@ namespace Zaron
         public Rarity Rarity;
         public int Power;
         public string Name;
+        /// <summary>Ficha do catálogo de onde ele saiu. É o que o Códice mostra.</summary>
+        public ItemBase Base;
 
-        static readonly string[] WeaponNames = { "Montante", "Cutelo", "Lâmina Longa", "Espada de Vigília" };
-        static readonly string[] ArmorNames = { "Couraça", "Cota de Malha", "Manto Pesado", "Peitoral" };
-        static readonly string[] RelicNames = { "Amuleto", "Talismã", "Anel de Osso", "Relicário" };
-        public static readonly string[] MaterialNames = { "Ferro Negro", "Couro Grosso", "Osso Antigo", "Essência Sombria" };
-        static readonly string[] Endings = { "", " de Ferro Negro", " das Cinzas", " do Deus Caído" };
+        public static readonly string[] MaterialNames = { "Ferro Negro", "Couro Grosso", "Osso Antigo", "Essência Sombria", "Lágrima de Dragão" };
+        static readonly string[] Endings = { "", " de Ferro Negro", " das Cinzas", " do Deus Caído", "" };
+        static readonly string[] RarityNames = { "Gasto", "Forjado", "Rúnico", "Divino", "LENDÁRIO" };
 
         /// <summary>Quanto um comerciante paga por ele.</summary>
         public int Value
         {
-            get { return Mathf.RoundToInt((6f + Power * (Slot == ItemSlot.Weapon ? 1.6f : Slot == ItemSlot.Armor ? 0.6f : 3f)) * (1f + 0.5f * (int)Rarity)); }
+            get
+            {
+                float each = Slot == ItemSlot.Weapon ? 1.6f : Slot == ItemSlot.Armor ? 0.6f : Slot == ItemSlot.Relic ? 3f : 4f;
+                return Mathf.RoundToInt((6f + Power * each) * (1f + 0.5f * (int)Rarity));
+            }
         }
 
         public string Describe()
         {
-            string[] rarity = { "Gasto", "Forjado", "Rúnico", "Divino" };
-            string effect = Slot == ItemSlot.Weapon ? "arma, +" + Power + " de dano"
-                : Slot == ItemSlot.Armor ? "armadura, +" + Power + " de vida"
-                : "artefato, +" + Power + "% de chance crítica e energia mais rápida";
-            return rarity[(int)Rarity] + ": " + effect;
+            return RarityNames[(int)Rarity] + ": " + Effect(Slot, "+" + Power);
+        }
+
+        public static string Effect(ItemSlot slot, string amount)
+        {
+            switch (slot)
+            {
+                case ItemSlot.Weapon: return "arma, " + amount + " de dano";
+                case ItemSlot.Armor: return "armadura, " + amount + " de vida";
+                case ItemSlot.Cloth: return "roupa, " + amount + "% de velocidade";
+                default: return "artefato, " + amount + "% de chance crítica e energia mais rápida";
+            }
         }
 
         /// <summary>Sorteia um item. A sorte aumenta a chance das raridades altas.</summary>
         public static Item Roll(int level, float luck)
         {
             float roll = Random.value;
-            return Roll(level, luck, roll < 0.42f ? ItemSlot.Weapon : roll < 0.84f ? ItemSlot.Armor : ItemSlot.Relic);
+            return Roll(level, luck, roll < 0.34f ? ItemSlot.Weapon : roll < 0.66f ? ItemSlot.Armor : roll < 0.84f ? ItemSlot.Cloth : ItemSlot.Relic);
         }
 
         public static Item Roll(int level, float luck, ItemSlot slot)
         {
-            Item item = new Item();
-            item.Slot = slot;
-            item.Rarity = PickRarity(Random.value, luck);
-            item.Power = PowerFor(item.Slot, item.Rarity, level, Random.Range(0.85f, 1.15f));
-            string[] names = item.Slot == ItemSlot.Weapon ? WeaponNames : item.Slot == ItemSlot.Armor ? ArmorNames : RelicNames;
-            item.Name = names[Random.Range(0, names.Length)] + Endings[(int)item.Rarity];
-            return item;
+            // Com muita sorte, um lendário aparece no lugar do comum.
+            if (luck >= 2f && Random.value < 0.006f * luck) return Legend(level, slot);
+            ItemBase[] list = Catalog.Of(slot);
+            return Make(list[Random.Range(0, list.Length)], PickRarity(Random.value, luck), level);
+        }
+
+        /// <summary>Um dos lendários daquele tipo.</summary>
+        public static Item Legend(int level, ItemSlot slot)
+        {
+            int skip = Random.Range(0, Catalog.Legends.Length);
+            for (int i = 0; i < Catalog.Legends.Length; i++)
+            {
+                ItemBase entry = Catalog.Legends[(i + skip) % Catalog.Legends.Length];
+                if (entry.Slot == slot) return Make(entry, Rarity.Legendary, level);
+            }
+            return Make(Catalog.Legends[0], Rarity.Legendary, level);
+        }
+
+        public static Item Legend(int level)
+        {
+            return Make(Catalog.Legends[Random.Range(0, Catalog.Legends.Length)], Rarity.Legendary, level);
+        }
+
+        static Item Make(ItemBase entry, Rarity rarity, int level)
+        {
+            return new Item
+            {
+                Base = entry, Slot = entry.Slot, Rarity = rarity,
+                Name = entry.Name + Endings[(int)rarity],
+                Power = Mathf.Max(1, Mathf.RoundToInt(PowerFor(entry.Slot, rarity, level, Random.Range(0.88f, 1.12f)) * entry.Factor))
+            };
         }
 
         /// <summary>roll de 0 a 1. Com luck 1: 2% divino, 10% rúnico, 28% forjado.</summary>
@@ -68,7 +103,7 @@ namespace Zaron
         public static int PowerFor(ItemSlot slot, Rarity rarity, int level, float variation)
         {
             float quality = 1f + 0.45f * (int)rarity;
-            float basePower = slot == ItemSlot.Weapon ? 4f + 2f * level : slot == ItemSlot.Armor ? 12f + 7f * level : 4f + 0.35f * level;
+            float basePower = slot == ItemSlot.Weapon ? 4f + 2f * level : slot == ItemSlot.Armor ? 12f + 7f * level : slot == ItemSlot.Relic ? 4f + 0.35f * level : 3f + 0.16f * level;
             return Mathf.Max(1, Mathf.RoundToInt(basePower * quality * variation));
         }
 
@@ -79,6 +114,7 @@ namespace Zaron
                 case Rarity.Forged: return new Color(0.40f, 0.75f, 0.45f);
                 case Rarity.Runic: return new Color(0.25f, 0.75f, 0.95f);
                 case Rarity.Divine: return new Color(1.00f, 0.35f, 0.75f);
+                case Rarity.Legendary: return new Color(1.00f, 0.52f, 0.12f);
                 default: return new Color(0.75f, 0.72f, 0.66f);
             }
         }

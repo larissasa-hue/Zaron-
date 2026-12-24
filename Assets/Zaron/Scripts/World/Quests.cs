@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Zaron
 {
-    public enum Goal { Hollow, Penitent, Boss, Gold, Herbs, Shards, Forge, Brew, Wave, Ritual, Ysmera, Karduun, Travel, Trade }
+    public enum Goal { Hollow, Penitent, Boss, Gold, Herbs, Shards, Forge, Brew, Wave, Ritual, Ysmera, Karduun, Travel, Trade, Bramorn, Nehrez, Vhalgaroth, Azhkar, Oath, Tears }
 
     public class Quest
     {
@@ -45,6 +45,9 @@ namespace Zaron
         readonly PlayerStats stats;
         readonly Hud hud;
         readonly List<Quest> story;
+        /// <summary>Marcos que só acontecem uma vez. Valem mesmo se vierem antes da missão.</summary>
+        static readonly Goal[] landmarks = { Goal.Boss, Goal.Ysmera, Goal.Karduun, Goal.Bramorn, Goal.Nehrez, Goal.Vhalgaroth, Goal.Azhkar, Goal.Oath, Goal.Ritual };
+        readonly HashSet<Goal> reached = new HashSet<Goal>();
         int chapter;
         int contractsDone;
         int lastContract = -1;
@@ -71,6 +74,7 @@ namespace Zaron
 
         public void Report(Goal goal, int amount)
         {
+            if (amount > 0 && System.Array.IndexOf(landmarks, goal) >= 0) reached.Add(goal);
             foreach (Quest quest in Active)
             {
                 if (quest == null || quest.Goal != goal || quest.Done) continue;
@@ -88,13 +92,18 @@ namespace Zaron
             if (quest.Main)
             {
                 chapter++;
-                if (chapter < story.Count) Active[slot] = story[chapter];
+                if (chapter < story.Count)
+                {
+                    Active[slot] = story[chapter];
+                    if (reached.Contains(story[chapter].Goal)) story[chapter].Progress = story[chapter].Target;
+                }
             }
             else
             {
                 contractsDone++;
                 Active[slot] = NewContract();
             }
+            Sound.Play("missao");
             stats.Reward(quest.Gold, quest.Herbs, quest.Shards, quest.Xp);
             if (quest.ItemLuck > 0f) stats.TakeItem(Item.Roll(stats.Level + 1, quest.ItemLuck));
         }
@@ -123,10 +132,22 @@ namespace Zaron
                     Text = "Na quinta horda da Catedral de Orvhal, ele aparece. Vharok tocava o sino que acordava os deuses. Eles caíram, e ele continua tocando. Faça-o parar." },
                 new Quest { Main = true, Title = "Pacto de Sangue", Goal = Goal.Ritual, Target = 1, Task = "Rituais feitos", Gold = 80, Shards = 4, Xp = 180,
                     Text = "Os menires das cidades ainda escutam. Faça um ritual em Valdréa ou Nevhara e deixe que levem um pouco do seu medo." },
+                new Quest { Main = true, Title = "O Galho Faminto", Goal = Goal.Bramorn, Target = 1, Task = "Bramorn derrotado", Gold = 260, Shards = 7, Xp = 320, ItemLuck = 3f,
+                    Text = "Os lenhadores entraram no Bosque de Brumeth e o bosque ficou maior. Ache Bramorn antes que ele alcance Nevhara." },
                 new Quest { Main = true, Title = "A Mãe Afogada", Goal = Goal.Ysmera, Target = 1, Task = "Ysmera derrotada", Gold = 320, Shards = 9, Xp = 380, ItemLuck = 3.5f,
                     Text = "No Brejo de Lamúria, Ysmera embala os filhos que o lodo levou. Ela quer mais um. Chegue à quinta horda e acabe com o canto." },
+                new Quest { Main = true, Title = "Quarenta Irmãos", Goal = Goal.Nehrez, Target = 1, Task = "Nehrez derrotada", Gold = 400, Shards = 11, Xp = 480, ItemLuck = 4f,
+                    Text = "Nas Dunas de Sael, uma rainha governa só areia e guardas enterrados. Ela quer súditos novos. Recuse." },
                 new Quest { Main = true, Title = "O Deus Forjado", Goal = Goal.Karduun, Target = 1, Task = "Karduun derrotado", Gold = 500, Shards = 14, Xp = 600, ItemLuck = 5f,
                     Text = "Na Garganta de Karduun, um deus se refez em ferro e brasa. O coração dele serve para forjar o que matará os outros." },
+                new Quest { Main = true, Title = "Os Portões de Azhkar", Goal = Goal.Azhkar, Target = 1, Task = "Chegada a Azhkar", Gold = 150, Shards = 4, Xp = 300,
+                    Text = "Com Karduun morto, a estrada do leste abriu. Vá até Azhkar, o reino dos dragões, onde o trono está vazio." },
+                new Quest { Main = true, Title = "Três Estandartes", Goal = Goal.Oath, Target = 1, Task = "Juramento a uma casa", Gold = 250, Shards = 6, Xp = 350,
+                    Text = "Orveth, Talmir ou Sarhen. Converse com os nobres de Azhkar e jure lealdade a uma casa. Só se jura uma vez." },
+                new Quest { Main = true, Title = "O Último Pranto", Goal = Goal.Vhalgaroth, Target = 1, Task = "Vhalgaroth vencido", Gold = 700, Shards = 18, Xp = 900, ItemLuck = 7f,
+                    Text = "No alto da montanha, o dragão mais velho do mundo chora. Quem trouxer as lágrimas decide quem senta no trono." },
+                new Quest { Main = true, Title = "O que a Lágrima Forja", Goal = Goal.Tears, Target = 3, Task = "Lágrimas de Dragão recolhidas", Gold = 400, Shards = 12, Xp = 600, ItemLuck = 6f,
+                    Text = "Uma lágrima é tristeza. Três são uma arma. Volte ao Ninho e junte mais, para as asas, o machado ou o ritual." },
                 new Quest { Main = true, Title = "Estilhaços do Céu", Goal = Goal.Shards, Target = 12, Task = "Estilhaços recolhidos", Gold = 150, Herbs = 6, Xp = 240,
                     Text = "Cada estilhaço é um pedaço de um deus. Junte o bastante e talvez ouça o que eles tentaram dizer." },
                 new Quest { Main = true, Title = "A Décima Badalada", Goal = Goal.Wave, Target = 10, Task = "Horda vencida em um lugar", Gold = 300, Shards = 8, Xp = 400, ItemLuck = 4f,

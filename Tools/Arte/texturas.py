@@ -178,10 +178,29 @@ def calcada():
     c = mix(col(.27, .255, .245), col(.30, .245, .20), hue) * (.55 + .65 * tone[..., None]) * (.8 + .4 * fine[..., None]); c = mix(col(.055, .05, .038), c, body); c = mix(c, c * .6, step(.5, .8, big))
     save('Calcada', c, body * .22 + top * .38 + tone * .1 * body + fine * .06 + mid * .08, 0, .18 + .16 * top, 7)
 
+def escama():
+    n = 1024; k = 22; y, x = np.mgrid[0:n, 0:n] / n; big, fine = fbm(n, 2.1), fbm(n, .7, 40); best = np.full((n, n), -9.); tone = np.zeros((n, n)); rnd = rng.random((k * 2 + 2, k + 2))
+    for row in range(-1, 2 * k + 2):
+        off = (row % 2) * .5; cx = np.floor(x * k - off) + .5 + off; cy = row / 2; dx = x * k - cx; dy = (y * k - cy) * 1.0; r = np.hypot(dx * 1.05, dy * .82); h = np.where((r < .62) & (dy > -.75), row * .0 + .75 - r + (dy * .35), -9); h = np.where(h > -5, h + row * 1e-4, h); take = h > best; best = np.where(take, h, best); tone = np.where(take, rnd[row % (2 * k)][(cx.astype(int)) % k], tone)
+    h = np.clip((best + .1) / 1.1, 0, 1); edge = step(.05, .30, h)
+    c = mix(col(.10, .085, .08), col(.42, .36, .33), edge) * (.62 + .5 * tone[..., None]) * (.8 + .4 * fine[..., None]); c = mix(c, c * col(.6, .55, .5), step(.5, .8, big))
+    save('Escama', c, h * .8 + fine * .05, .15 * edge, .30 + .28 * edge - fine * .1, 7)
+
+def areia():
+    n = 1024; big, mid, fine = fbm(n, 2.4), fbm(n, 1.5, 8), fbm(n, .3, 90); y, x = np.mgrid[0:n, 0:n] / n; rip = .5 + .5 * np.sin((y * 34 + (big - .5) * 9) * 2 * np.pi)
+    c = mix(col(.52, .39, .24), col(.40, .28, .16), big) * (.82 + .16 * rip[..., None] + .22 * (fine[..., None] - .5)); save('Areia', c, rip * .30 + mid * .25 + fine * .05, 0, .16, 5)
+
+def folhas():
+    n = 1024; big, mid, fine = fbm(n, 2.2), fbm(n, 1.4, 8), fbm(n, .7, 40); h = np.zeros((n, n)); c = mix(col(.17, .13, .07), col(.10, .13, .05), big) * (.7 + .6 * fine[..., None]); y, x = np.mgrid[-14:15, -14:15]
+    for i in range(5200):
+        a = rng.random() * 6.28; L, w = 6 + 7 * rng.random(), 2.4 + 2.4 * rng.random(); u = x * np.cos(a) + y * np.sin(a); v = -x * np.sin(a) + y * np.cos(a); m = (np.abs(v) < w * np.clip(1 - (u / L) ** 2, 0, 1)); px, py = rng.integers(0, n, 2); yy, xx = (y + py) % n, (x + px) % n
+        k = col(*[(.42, .22, .06), (.32, .25, .06), (.17, .24, .06), (.38, .13, .04)][rng.integers(4)]) * (.5 + .8 * rng.random()); q = c[yy, xx]; q[m] = k * (1 - .35 * (np.abs(v[m]) < .7))[:, None]; c[yy, xx] = q; g = h[yy, xx]; g[m] = .35 + .6 * rng.random() - .08 * np.abs(v[m]); h[yy, xx] = g
+    save('Folhas', c * (.8 + .4 * mid[..., None]), h * .45 + mid * .5, 0, .20, 3.5)
+
 def mapa():
     n = 1024; big, mid, fine = fbm(n, 2.3), fbm(n, 1.4, 6), fbm(n, .8, 30); y, x = np.mgrid[0:n, 0:n] / n; x = x * 1.0
     c = mix(col(.62, .50, .33), col(.50, .37, .22), big) * (.88 + .2 * fine[..., None]); d = np.minimum(np.minimum(x, 1 - x), np.minimum(y, 1 - y)) + (mid - .5) * .05; c = mix(col(.20, .12, .06), c, step(.0, .10, d))
-    land = .40 - np.hypot((x - .5) * .86, (y - .5) * .98) + (fbm(n, 1.9, 2) - .5) * .34; sea = step(.012, -.012, land); c = mix(c, c * col(.66, .74, .74), sea)
+    land = .47 - np.hypot((x - .5) * .86, (y - .5) * .98) + (fbm(n, 1.9, 2) - .5) * .34; sea = step(.012, -.012, land); c = mix(c, c * col(.66, .74, .74), sea)
     for k in range(5): c = mix(c, col(.17, .10, .05), np.exp(-((land + .022 * k) / (.0030 if k == 0 else .0012)) ** 2) * (.9 if k == 0 else .35 - .06 * k))
     im = Image.fromarray((np.clip(c, 0, 1) * 255).astype(np.uint8)); from PIL import ImageDraw; g = ImageDraw.Draw(im); ink = (52, 30, 14)
     def mount(cx, cy, s):
@@ -189,13 +208,13 @@ def mapa():
         for t in range(4): g.line([(cx - s * .1 + t * s * .2, cy - s + t * s * .36), (cx + s * .1 + t * s * .17, cy + s * .55)], fill=ink, width=1)
     def tree(cx, cy, s): g.line([(cx, cy), (cx, cy + s)], fill=ink, width=2); g.ellipse([cx - s * .6, cy - s, cx + s * .6, cy + s * .3], fill=(112, 100, 58), outline=ink, width=2)
     r = np.random.default_rng(4)
-    for cx, cy, w, h, k, fn, s in ((730, 250, 110, 50, 9, mount, 30), (300, 270, 90, 50, 7, mount, 24), (760, 720, 90, 60, 8, mount, 28), (250, 690, 100, 70, 14, tree, 15), (520, 420, 60, 30, 5, tree, 13)):
+    for cx, cy, w, h, k, fn, s in ((730, 250, 110, 50, 9, mount, 30), (300, 270, 90, 50, 7, mount, 24), (760, 720, 90, 60, 8, mount, 28), (250, 690, 100, 70, 14, tree, 15), (520, 420, 60, 30, 5, tree, 13), (440, 190, 90, 34, 12, tree, 14), (880, 165, 70, 30, 6, mount, 24)):
         for px, py in sorted([(cx + (r.random() * 2 - 1) * w, cy + (r.random() * 2 - 1) * h) for _ in range(k)], key=lambda q: q[1]): fn(px, py, s * (.8 + .5 * r.random()))
-    pts = dict(v=(500, 600), o=(330, 440), y=(260, 790), k=(770, 640), n=(700, 330))
-    for a, b in (('v', 'o'), ('v', 'y'), ('v', 'k'), ('v', 'n'), ('o', 'n')):
+    pts = dict(v=(500, 600), o=(330, 440), y=(260, 790), k=(770, 640), n=(700, 330), b=(450, 235), d=(560, 825), a=(885, 470), s=(880, 235))
+    for a, b in (('v', 'o'), ('v', 'y'), ('v', 'k'), ('v', 'n'), ('o', 'n'), ('o', 'b'), ('b', 'n'), ('y', 'd'), ('v', 'd'), ('k', 'a'), ('n', 'a'), ('a', 's')):
         A, B = np.array(pts[a], float), np.array(pts[b], float); N = np.array([-(B - A)[1], (B - A)[0]]) * .12; L = np.hypot(*(B - A)); q = lambda t: A + (B - A) * t + N * np.sin(t * np.pi)
         for t in np.arange(0, 1, 16 / L): g.line([tuple(q(t)), tuple(q(min(1, t + 8 / L)))], fill=(110, 34, 20), width=4)
-    cx, cy = 880, 880
+    cx, cy = 885, 885
     for a in range(8): l = 62 if a % 2 == 0 else 32; t = a * np.pi / 4; g.polygon([(cx + l * np.sin(t), cy - l * np.cos(t)), (cx + 9 * np.sin(t + 1.57), cy - 9 * np.cos(t + 1.57)), (cx, cy)], fill=ink)
     im.save(f'{OUT}/Mapa.jpg', quality=90)
 
@@ -205,6 +224,6 @@ def fogo():
     Image.fromarray(np.dstack([np.full((n, n), 255, np.uint8)] * 3 + [(np.clip(a, 0, 1) * 255).astype(np.uint8)])).save(f'{OUT}/Nevoa.png')
 
 NAMES = sys.argv[2:]
-for f in (lama, basalto, neve, calcada, mapa, aco, bronze, ouro, linho, tecido, couro, pele, pele_viva, cabelo, osso, madeira, pedra, piso, muro, fogo):
+for f in (escama, areia, folhas, lama, basalto, neve, calcada, mapa, aco, bronze, ouro, linho, tecido, couro, pele, pele_viva, cabelo, osso, madeira, pedra, piso, muro, fogo):
     rng = np.random.default_rng(11 + sum(map(ord, f.__name__)))
     if not NAMES or f.__name__ in NAMES: f(); print(f.__name__)

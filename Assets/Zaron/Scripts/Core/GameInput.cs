@@ -27,6 +27,8 @@ namespace Zaron
         public bool PotionPressed { get; private set; }
         public bool PowerElixirPressed { get; private set; }
         public bool StoneElixirPressed { get; private set; }
+        public bool MysticPressed { get; private set; }
+        public bool CodexPressed { get; private set; }
         public bool MenuPressed { get; private set; }
         public bool UsePressed { get; private set; }
         public bool BagPressed { get; private set; }
@@ -75,7 +77,7 @@ namespace Zaron
         {
             stickSeen = attackSeen = false;
             SkillPressed = PowerPressed = DodgePressed = PotionPressed = false;
-            PowerElixirPressed = StoneElixirPressed = MenuPressed = UsePressed = BagPressed = false;
+            PowerElixirPressed = StoneElixirPressed = MenuPressed = UsePressed = BagPressed = MysticPressed = CodexPressed = false;
 
             ReadTouches();
             if (!stickSeen) stickFinger = NoFinger;
@@ -93,7 +95,7 @@ namespace Zaron
             // Com uma janela aberta, nada chega ao personagem.
             Move = Vector2.zero;
             AttackHeld = PointerHeld = SkillPressed = PowerPressed = DodgePressed = PotionPressed = false;
-            PowerElixirPressed = StoneElixirPressed = false;
+            PowerElixirPressed = StoneElixirPressed = MysticPressed = false;
         }
 
         /// <summary>O clique que cai em um botão da interface não vira ordem de andar.</summary>
@@ -169,6 +171,8 @@ namespace Zaron
                 PotionPressed |= k.qKey.wasPressedThisFrame;
                 PowerElixirPressed |= k.digit1Key.wasPressedThisFrame;
                 StoneElixirPressed |= k.digit2Key.wasPressedThisFrame;
+                MysticPressed |= k.digit3Key.wasPressedThisFrame;
+                CodexPressed |= k.cKey.wasPressedThisFrame;
                 UsePressed |= k.fKey.wasPressedThisFrame;
                 BagPressed |= k.bKey.wasPressedThisFrame;
                 MenuPressed |= k.mKey.wasPressedThisFrame || k.escapeKey.wasPressedThisFrame;
@@ -208,6 +212,8 @@ namespace Zaron
             PotionPressed |= Input.GetKeyDown(KeyCode.Q);
             PowerElixirPressed |= Input.GetKeyDown(KeyCode.Alpha1);
             StoneElixirPressed |= Input.GetKeyDown(KeyCode.Alpha2);
+            MysticPressed |= Input.GetKeyDown(KeyCode.Alpha3);
+            CodexPressed |= Input.GetKeyDown(KeyCode.C);
             UsePressed |= Input.GetKeyDown(KeyCode.F);
             BagPressed |= Input.GetKeyDown(KeyCode.B);
             MenuPressed |= Input.GetKeyDown(KeyCode.M) || Input.GetKeyDown(KeyCode.Escape);
