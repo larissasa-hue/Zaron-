@@ -1,0 +1,348 @@
+using UnityEngine;
+
+namespace Zaron
+{
+    public enum RigStyle { Hero, Hollow, Brute }
+    public enum Clip { Move, Slash, Overhead, Spin, Dodge, Windup, Strike, Stagger, Dead }
+
+    /// <summary>
+    /// Anima o esqueleto por código. Cada quadro monta uma pose alvo e os ossos vão até ela.
+    /// Em repouso os braços ficam abertos 35 graus e todos os ossos seguem os eixos do mundo:
+    /// X negativo leva braço ou perna para a frente, X positivo leva para trás.
+    /// </summary>
+    public class Rig : MonoBehaviour
+    {
+        const int Hips = 0, Spine = 1, Chest = 2, Neck = 3, Head = 4;
+        const int ArmL = 5, ForearmL = 6, HandL = 7, ArmR = 8, ForearmR = 9, HandR = 10;
+        const int ThighL = 11, ShinL = 12, FootL = 13, ThighR = 14, ShinR = 15, FootR = 16;
+        const int Cape1 = 17, Cape2 = 18, Cape3 = 19;
+
+        static readonly int FlashId = Shader.PropertyToID("_Flash");
+
+        /// <summary>Velocidade no chão, em metros por segundo.</summary>
+        public float Speed { get; set; }
+
+        Transform[] bones;
+        Renderer skin;
+        RigStyle style;
+        Vector3[] pose;
+        Vector3 hipsRest;
+        MaterialPropertyBlock block;
+        Clip clip;
+        float progress;
+        float stride;
+        float seed;
+        float hipsDrop;
+        float runBlend;
+        Color flash;
+        float flashTime;
+        bool flashHeld;
+
+        public void Setup(Transform[] skeleton, Renderer renderer, RigStyle rigStyle)
+        {
+            bones = skeleton;
+            skin = renderer;
+            style = rigStyle;
+            pose = new Vector3[bones.Length];
+            hipsRest = bones[Hips].localPosition;
+            block = new MaterialPropertyBlock();
+            seed = Random.Range(0f, 10f);
+            BuildPose();
+            Apply(1f);
+        }
+
+        /// <summary>Escolhe a animação. t vai de 0 a 1 ao longo do golpe.</summary>
+        public void Play(Clip next, float t = 0f)
+        {
+            clip = next;
+            progress = Mathf.Clamp01(t);
+        }
+
+        /// <summary>Clarão nos contornos. Com hold, fica aceso até o próximo.</summary>
+        public void Flash(Color color, bool hold)
+        {
+            flash = color;
+            flashTime = 0.14f;
+            flashHeld = hold;
+        }
+
+        void LateUpdate()
+        {
+            if (bones == null) return;
+            float step = Time.deltaTime;
+            runBlend = Mathf.MoveTowards(runBlend, clip == Clip.Move ? Mathf.Clamp01(Speed / 3f) : 0f, step * 7f);
+            stride += step * Speed * (style == RigStyle.Brute ? 2.0f : 2.35f) / transform.lossyScale.y;
+
+            BuildPose();
+            bool fast = clip == Clip.Slash || clip == Clip.Overhead || clip == Clip.Strike;
+            Apply(1f - Mathf.Exp(-step * (fast ? 34f : 14f)));
+
+            if (!flashHeld) flashTime -= step;
+            block.SetColor(FlashId, flashHeld || flashTime > 0f ? flash : Color.black);
+            skin.SetPropertyBlock(block);
+        }
+
+        void Apply(float amount)
+        {
+            for (int i = 0; i < bones.Length; i++)
+            {
+                bones[i].localRotation = Quaternion.Slerp(bones[i].localRotation, Quaternion.Euler(pose[i].x, pose[i].y, pose[i].z), amount);
+            }
+            bones[Hips].localPosition = Vector3.Lerp(bones[Hips].localPosition, hipsRest + Vector3.down * hipsDrop, amount);
+        }
+
+        void Set(int bone, float x, float y = 0f, float z = 0f)
+        {
+            pose[bone] = new Vector3(x, y, z);
+        }
+
+        void BuildPose()
+        {
+            Stand();
+            switch (clip)
+            {
+                case Clip.Slash: Slash(); break;
+                case Clip.Overhead: Overhead(); break;
+                case Clip.Spin: Spin(); break;
+                case Clip.Dodge: Dodge(); break;
+                case Clip.Windup: Windup(); break;
+                case Clip.Strike: Strike(); break;
+                case Clip.Stagger: Stagger(); break;
+                case Clip.Dead: Dead(); break;
+            }
+            Cape();
+        }
+
+        /// <summary>Parado, andando ou correndo, conforme a velocidade.</summary>
+        void Stand()
+        {
+            float breath = Mathf.Sin((Time.time + seed) * 1.9f);
+            float run = runBlend;
+            float swing = Mathf.Sin(stride) * run;
+            float lift = Mathf.Cos(stride) * run;
+            hipsDrop = 0.03f + 0.035f * run * Mathf.Abs(Mathf.Sin(stride));
+
+            float legs = style == RigStyle.Brute ? 26f : 40f;
+            Set(ThighL, -6f - swing * legs, -8f * (1f - run), -4f * (1f - run));
+            Set(ThighR, 6f * (1f - 2f * run) + swing * legs, 14f * (1f - run), 4f * (1f - run));
+            Set(ShinL, 8f + Mathf.Max(0f, lift) * 62f + 8f * run);
+            Set(ShinR, 8f + Mathf.Max(0f, -lift) * 62f + 8f * run);
+            Set(FootL, -2f + swing * 12f);
+            Set(FootR, -12f * (1f - run) - swing * 12f);
+
+            if (style == RigStyle.Hero)
+            {
+                Set(Hips, 4f * run, swing * 9f);
+                Set(Spine, 3f + 6f * run, swing * -6f);
+                Set(Chest, 2f + breath * 1.2f + 5f * run, 12f * (1f - run) + swing * -12f);
+                Set(Neck, -4f * run, -6f * (1f - run));
+                Set(Head, -4f - 5f * run + breath * -0.8f, -6f * (1f - run));
+                Set(ArmL, 6f + swing * 34f, 0f, 22f + breath);
+                Set(ForearmL, -28f - 30f * run, 25f);
+                Set(HandL, 0f);
+                Set(ArmR, -4f + 14f * run - swing * 16f, 0f, -20f - breath);
+                Set(ForearmR, -34f, -16f);
+                Set(HandR, 72f + 10f * run, 10f);
+            }
+            else if (style == RigStyle.Hollow)
+            {
+                float sway = Mathf.Sin((Time.time + seed) * 2.7f);
+                Set(Hips, 8f, swing * 12f, sway * 3f);
+                Set(Spine, 20f + breath * 2f, swing * -8f, sway * -5f);
+                Set(Chest, 20f + breath * 2f, swing * -12f);
+                Set(Neck, -14f);
+                Set(Head, -16f, sway * 9f, sway * 11f);
+                Set(ArmL, -34f + swing * 26f, 0f, 18f);
+                Set(ForearmL, -52f + sway * 8f, 22f);
+                Set(HandL, 22f);
+                Set(ArmR, -48f - swing * 26f, 0f, -18f);
+                Set(ForearmR, -40f - sway * 8f, -22f);
+                Set(HandR, 22f);
+            }
+            else
+            {
+                Set(Hips, 4f, swing * 8f, lift * 3f);
+                Set(Spine, 9f + breath * 1.5f, swing * -5f, lift * -2f);
+                Set(Chest, 9f + breath * 1.5f, 8f + swing * -8f);
+                Set(Neck, -8f);
+                Set(Head, -6f, -6f);
+                Set(ArmL, -4f + swing * 24f, 0f, 14f);
+                Set(ForearmL, -30f, 20f);
+                Set(HandL, 0f);
+                Set(ArmR, -16f - swing * 8f, 0f, -12f);
+                Set(ForearmR, -62f, -18f);
+                Set(HandR, -8f + breath * 2f);
+            }
+        }
+
+        void LegsWide(float bend)
+        {
+            Set(ThighL, -24f - bend, 0f, -10f);
+            Set(ShinL, 26f + bend);
+            Set(ThighR, 18f - bend * 0.5f, 10f, 10f);
+            Set(ShinR, 18f + bend);
+            Set(FootL, 0f);
+            Set(FootR, -24f);
+            hipsDrop = 0.07f + bend * 0.004f;
+        }
+
+        /// <summary>Corte horizontal, da direita para a esquerda.</summary>
+        void Slash()
+        {
+            float cut = Mathf.SmoothStep(0f, 1f, (progress - 0.12f) / 0.42f);
+            LegsWide(6f);
+            Set(Hips, 4f, Mathf.Lerp(18f, -22f, cut));
+            Set(Spine, 8f, Mathf.Lerp(20f, -20f, cut));
+            Set(Chest, 6f, Mathf.Lerp(26f, -28f, cut));
+            Set(Head, 0f, Mathf.Lerp(-40f, 36f, cut));
+            Set(ArmR, 0f, Mathf.Lerp(38f, -98f, cut), 48f);
+            Set(ForearmR, Mathf.Lerp(-34f, -8f, cut), Mathf.Lerp(-30f, -6f, cut));
+            Set(HandR, 48f, 72f, 90f);
+            Set(ArmL, Mathf.Lerp(-50f, 30f, cut), 0f, 10f);
+            Set(ForearmL, -60f, 30f);
+        }
+
+        /// <summary>Golpe de cima para baixo.</summary>
+        void Overhead()
+        {
+            float cut = Mathf.SmoothStep(0f, 1f, (progress - 0.16f) / 0.34f);
+            LegsWide(4f + 16f * cut);
+            Set(Hips, Mathf.Lerp(-4f, 10f, cut));
+            Set(Spine, Mathf.Lerp(-12f, 20f, cut), Mathf.Lerp(12f, -8f, cut));
+            Set(Chest, Mathf.Lerp(-12f, 18f, cut), Mathf.Lerp(14f, -14f, cut));
+            Set(Head, Mathf.Lerp(8f, -24f, cut));
+            Set(ArmR, Mathf.Lerp(-168f, -48f, cut), 0f, -26f);
+            Set(ForearmR, Mathf.Lerp(-46f, -12f, cut), -12f);
+            Set(HandR, Mathf.Lerp(8f, 56f, cut));
+            Set(ArmL, Mathf.Lerp(-120f, 16f, cut), 0f, 6f);
+            Set(ForearmL, -50f, 30f);
+        }
+
+        void Spin()
+        {
+            LegsWide(12f);
+            Set(Spine, 10f, -14f);
+            Set(Chest, 4f, -18f);
+            Set(ArmR, 0f, -14f, 56f);
+            Set(ForearmR, -8f);
+            Set(HandR, 52f, 84f, 90f);
+            Set(ArmL, 0f, 20f, -44f);
+            Set(ForearmL, -20f);
+        }
+
+        void Dodge()
+        {
+            Set(Hips, 26f);
+            Set(Spine, 20f);
+            Set(Chest, 14f);
+            Set(Head, -36f);
+            Set(ThighL, -78f);
+            Set(ShinL, 80f);
+            Set(ThighR, 34f);
+            Set(ShinR, 30f);
+            Set(ArmL, 40f, 0f, 14f);
+            Set(ArmR, 46f, 0f, -14f);
+            Set(HandR, 100f);
+            hipsDrop = 0.24f;
+        }
+
+        void Windup()
+        {
+            float raise = Mathf.SmoothStep(0f, 1f, progress * 1.8f);
+            if (style == RigStyle.Hollow)
+            {
+                Set(Spine, -10f * raise);
+                Set(Chest, -14f * raise);
+                Set(Head, -4f);
+                Set(ArmL, -150f * raise, 0f, 4f);
+                Set(ArmR, -160f * raise, 0f, -4f);
+                Set(ForearmL, -46f, 10f);
+                Set(ForearmR, -46f, -10f);
+                Set(HandL, -20f);
+                Set(HandR, -20f);
+                return;
+            }
+            LegsWide(8f);
+            float shake = Mathf.Sin(Time.time * 45f) * 1.6f * raise;
+            Set(Spine, -13f * raise, 8f * raise + shake);
+            Set(Chest, -14f * raise, 10f * raise);
+            Set(Head, 14f * raise);
+            Set(ArmR, Mathf.Lerp(-20f, -172f, raise), 0f, -26f);
+            Set(ForearmR, -38f, -10f);
+            Set(HandR, -6f);
+            Set(ArmL, Mathf.Lerp(-4f, -150f, raise), 0f, 30f);
+            Set(ForearmL, -60f, 34f);
+        }
+
+        void Strike()
+        {
+            float hold = 1f - Mathf.SmoothStep(0f, 1f, (progress - 0.45f) / 0.55f);
+            if (hold < 0.05f) return; // já voltou à postura normal
+            if (style == RigStyle.Hollow)
+            {
+                Set(Hips, 16f);
+                Set(Spine, 30f);
+                Set(Chest, 24f, -16f);
+                Set(Head, -40f);
+                Set(ArmL, -34f, 24f, 20f);
+                Set(ArmR, -28f, -34f, -10f);
+                Set(ForearmL, -10f);
+                Set(ForearmR, -10f);
+                Set(HandL, 30f);
+                Set(HandR, 30f);
+                return;
+            }
+            LegsWide(24f);
+            Set(Hips, 14f);
+            Set(Spine, 28f, -6f);
+            Set(Chest, 24f, -8f);
+            Set(Head, -30f);
+            Set(ArmR, -52f, 0f, -26f);
+            Set(ForearmR, -8f, -8f);
+            Set(HandR, 40f);
+            Set(ArmL, -40f, 0f, 24f);
+            Set(ForearmL, -40f, 40f);
+        }
+
+        void Stagger()
+        {
+            Set(Spine, -16f, 12f);
+            Set(Chest, -20f, 16f);
+            Set(Head, 18f, 14f, 12f);
+            Set(ArmL, -50f, 0f, -14f);
+            Set(ArmR, -30f, 0f, 14f);
+            Set(ThighR, 28f);
+            Set(ShinR, 24f);
+        }
+
+        void Dead()
+        {
+            Set(Hips, 0f, 0f, 6f);
+            Set(Spine, 6f, 14f);
+            Set(Chest, 4f, 10f);
+            Set(Neck, 0f);
+            Set(Head, 6f, 46f, 10f);
+            Set(ArmL, 14f, 0f, -36f);
+            Set(ForearmL, 0f, 0f, -34f);
+            Set(ArmR, 14f, 0f, 24f);
+            Set(ForearmR, 0f, 0f, 48f);
+            Set(HandR, 78f, 60f);
+            Set(ThighL, -16f, 0f, -14f);
+            Set(ShinL, 40f);
+            Set(ThighR, 4f, 0f, 10f);
+            Set(ShinR, 8f);
+            hipsDrop = 0f;
+        }
+
+        void Cape()
+        {
+            float wind = Mathf.Sin((Time.time + seed) * 2.3f);
+            float flow = clip == Clip.Dodge || clip == Clip.Spin ? 1.5f : runBlend;
+            float torso = pose[Hips].x + pose[Spine].x + pose[Chest].x;
+            // Desconta a inclinação do tronco para o tecido continuar caindo.
+            Set(Cape1, 3f + 17f * flow - Mathf.Min(torso, 30f) * 0.7f + wind);
+            Set(Cape2, 2f + 13f * flow + wind * 2.5f + Mathf.Sin(stride * 2f) * 5f * runBlend);
+            Set(Cape3, 2f + 9f * flow + Mathf.Sin((Time.time + seed) * 2.3f - 0.9f) * 4f + Mathf.Sin(stride * 2f - 1f) * 8f * runBlend);
+        }
+    }
+}

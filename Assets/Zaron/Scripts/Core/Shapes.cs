@@ -3,20 +3,16 @@ using UnityEngine;
 
 namespace Zaron
 {
-    /// <summary>Formas simples usadas enquanto não existem modelos 3D.</summary>
+    /// <summary>Formas simples que brilham no escuro: barras de vida e feixes de loot.</summary>
     public static class Shapes
     {
-        static readonly int BaseColor = Shader.PropertyToID("_BaseColor"); // URP
-        static readonly int MainColor = Shader.PropertyToID("_Color");     // Built-in
+        static readonly int MainColor = Shader.PropertyToID("_Color");
 
         // Um material por cor, compartilhado: ondas infinitas não acumulam materiais.
-        static readonly Dictionary<Color, Material> lit = new Dictionary<Color, Material>();
-        static readonly Dictionary<Color, Material> glow = new Dictionary<Color, Material>();
-        static Material litBase;
+        static readonly Dictionary<Color, Material> materials = new Dictionary<Color, Material>();
 
-        /// <summary>Forma iluminada pelas luzes da cena.</summary>
-        public static GameObject Create(PrimitiveType type, string name, Transform parent,
-            Vector3 position, Vector3 scale, Color color, bool solid = false)
+        public static GameObject CreateGlow(PrimitiveType type, string name, Transform parent,
+            Vector3 position, Vector3 scale, Color color)
         {
             GameObject shape = GameObject.CreatePrimitive(type);
             shape.name = name;
@@ -24,55 +20,21 @@ namespace Zaron
             shape.transform.localPosition = position;
             shape.transform.localScale = scale;
 
-            Renderer renderer = shape.GetComponent<Renderer>();
-            if (litBase == null) litBase = renderer.sharedMaterial;
-            Paint(renderer, color);
+            Collider collider = shape.GetComponent<Collider>();
+            collider.enabled = false; // Destroy só age no fim do quadro
+            Object.Destroy(collider);
 
-            if (!solid)
+            Material material;
+            if (!materials.TryGetValue(color, out material) || material == null)
             {
-                Collider collider = shape.GetComponent<Collider>();
-                collider.enabled = false; // Destroy só age no fim do quadro
-                Object.Destroy(collider);
+                material = new Material(Shader.Find("Sprites/Default"));
+                material.SetColor(MainColor, color);
+                materials[color] = material;
             }
-            return shape;
-        }
-
-        /// <summary>Forma que brilha no escuro (olhos, fogo, avisos no chão).</summary>
-        public static GameObject CreateGlow(PrimitiveType type, string name, Transform parent,
-            Vector3 position, Vector3 scale, Color color)
-        {
-            GameObject shape = Create(type, name, parent, position, scale, Color.black);
             Renderer renderer = shape.GetComponent<Renderer>();
+            renderer.sharedMaterial = material;
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-
-            Material material;
-            if (!glow.TryGetValue(color, out material) || material == null)
-            {
-                Shader unlit = Shader.Find("Sprites/Default");
-                material = unlit != null ? new Material(unlit) : new Material(litBase);
-                SetColor(material, color);
-                glow[color] = material;
-            }
-            renderer.sharedMaterial = material;
             return shape;
-        }
-
-        public static void Paint(Renderer renderer, Color color)
-        {
-            Material material;
-            if (!lit.TryGetValue(color, out material) || material == null)
-            {
-                material = new Material(litBase);
-                SetColor(material, color);
-                lit[color] = material;
-            }
-            renderer.sharedMaterial = material;
-        }
-
-        static void SetColor(Material material, Color color)
-        {
-            if (material.HasProperty(BaseColor)) material.SetColor(BaseColor, color);
-            if (material.HasProperty(MainColor)) material.SetColor(MainColor, color);
         }
     }
 }

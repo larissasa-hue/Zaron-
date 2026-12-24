@@ -69,12 +69,11 @@ namespace Zaron
             hud.Float("+" + amount + " ouro", transform.position + Vector3.up * 2.2f, new Color(1f, 0.8f, 0.3f), 26);
         }
 
-        public bool AddPotion()
+        public void AddPotion()
         {
-            if (Potions >= MaxPotions) return false;
+            if (Potions >= MaxPotions) return;
             Potions++;
             hud.Float("+1 frasco", transform.position + Vector3.up * 2.2f, new Color(1f, 0.35f, 0.35f), 26);
-            return true;
         }
 
         /// <summary>Equipa se for melhor. Senão, vira ouro. O inventário virá depois.</summary>

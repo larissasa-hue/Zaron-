@@ -15,6 +15,9 @@ namespace Zaron.EditorTools
             if (EditorApplication.isPlaying) return;
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
 
+            // Luz e materiais realistas dependem do espaço de cor linear.
+            if (PlayerSettings.colorSpace != ColorSpace.Linear) PlayerSettings.colorSpace = ColorSpace.Linear;
+
             if (File.Exists(ScenePath)) EditorSceneManager.OpenScene(ScenePath);
             else CreateArena();
             EditorApplication.isPlaying = true;

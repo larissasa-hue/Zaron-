@@ -37,27 +37,30 @@ namespace Zaron
         Health health;
         GameInput input;
         IsoCamera view;
-        Transform weapon;
-        Transform figure;
+        Rig rig;
         GameObject skillRing;
+        GameObject slashTrail;
 
         Action action;
         float actionTime;
         int hitsDone;
+        bool overhead;
         float nextDodge;
         Vector3 dodgeDirection;
         EnemyAI pointerTarget;
         bool pointerWasHeld;
 
-        public void Setup(GameInput gameInput, IsoCamera gameCamera, Transform visual, Transform weaponPivot)
+        public void Setup(GameInput gameInput, IsoCamera gameCamera, Rig visual)
         {
             input = gameInput;
             view = gameCamera;
-            figure = visual;
-            weapon = weaponPivot;
-            skillRing = Shapes.CreateGlow(PrimitiveType.Cylinder, "Ciclone", transform, Vector3.up * 0.06f,
-                new Vector3(skillRange * 2f, 0.01f, skillRange * 2f), new Color(1f, 0.42f, 0.1f, 0.28f));
+            rig = visual;
+            skillRing = Effects.Arc("Ciclone", transform, 0.7f, skillRange, 320f, 0f, new Color(0.8f, 0.20f, 0.04f, 0.35f));
+            skillRing.transform.localPosition = Vector3.up * 1.1f;
             skillRing.SetActive(false);
+            slashTrail = Effects.Arc("Rastro", transform, 0.8f, attackRange, 75f, -75f, new Color(0.6f, 0.5f, 0.38f, 0.35f));
+            slashTrail.transform.localPosition = Vector3.up * 1.15f;
+            slashTrail.SetActive(false);
         }
 
         void Awake()
@@ -69,7 +72,14 @@ namespace Zaron
 
         void Update()
         {
-            if (input == null || health.IsDead) return;
+            if (input == null) return;
+            if (health.IsDead)
+            {
+                rig.Play(Clip.Dead);
+                rig.transform.localRotation = Quaternion.Slerp(rig.transform.localRotation, Quaternion.Euler(-86f, 0f, 0f), 5f * Time.deltaTime);
+                rig.transform.localPosition = Vector3.up * 0.14f;
+                return;
+            }
 
             Vector3 direction = view.Flatten(input.Move);
             bool wantsAttack = input.AttackHeld;
@@ -87,6 +97,7 @@ namespace Zaron
                 case Action.None:
                     velocity = direction * speed;
                     Face(direction);
+                    rig.Play(Clip.Move);
                     break;
                 case Action.Attack:
                     velocity = direction * (speed * 0.2f);
@@ -101,6 +112,7 @@ namespace Zaron
                     if (actionTime >= dodgeDuration) End();
                     break;
             }
+            rig.Speed = velocity.magnitude;
             body.Move((velocity + Vector3.down * 8f) * Time.deltaTime);
         }
 
@@ -145,9 +157,9 @@ namespace Zaron
         {
             if (action == Action.Dodge) health.Invulnerable = false;
             action = Action.None;
-            weapon.localRotation = Quaternion.Euler(20f, 25f, 0f);
-            figure.localRotation = Quaternion.identity;
+            rig.transform.localRotation = Quaternion.identity;
             skillRing.SetActive(false);
+            slashTrail.SetActive(false);
         }
 
         void StartDodge(Vector3 direction)
@@ -155,7 +167,8 @@ namespace Zaron
             Begin(Action.Dodge);
             dodgeDirection = direction.sqrMagnitude > 0.01f ? direction.normalized : transform.forward;
             transform.rotation = Quaternion.LookRotation(dodgeDirection);
-            figure.localRotation = Quaternion.Euler(25f, 0f, 0f);
+            rig.Play(Clip.Dodge);
+            Effects.Dust(transform.position, 0.5f, 5);
             nextDodge = Time.time + dodgeCooldown;
             health.Invulnerable = true;
         }
@@ -163,6 +176,7 @@ namespace Zaron
         void StartAttack()
         {
             Begin(Action.Attack);
+            overhead = !overhead; // alterna corte lateral e golpe de cima
             EnemyAI target = pointerTarget != null ? pointerTarget : Nearest(transform.position, aimAssistRange);
             if (target == null) return;
             Vector3 offset = FlatOffset(target);
@@ -177,7 +191,8 @@ namespace Zaron
                 int hits = HitEnemies(attackRange, attackArc, 1f);
                 if (hits > 0) stats.AddFury(furyPerHit);
             }
-            weapon.localRotation = Quaternion.Euler(0f, Mathf.Lerp(95f, -110f, actionTime / (attackDuration * 0.7f)), 0f);
+            rig.Play(overhead ? Clip.Overhead : Clip.Slash, actionTime / attackDuration);
+            slashTrail.SetActive(!overhead && actionTime > hitMoment && actionTime < hitMoment + 0.13f);
             if (actionTime >= attackDuration) End();
         }
 
@@ -189,8 +204,9 @@ namespace Zaron
                 hitsDone++;
                 HitEnemies(skillRange, 360f, 0.8f);
             }
-            weapon.localRotation = Quaternion.identity;
-            figure.localRotation = Quaternion.Euler(0f, actionTime * -1300f, 0f);
+            rig.Play(Clip.Spin);
+            rig.transform.localRotation = Quaternion.Euler(0f, actionTime * -1300f, 0f);
+            skillRing.transform.localRotation = rig.transform.localRotation;
             if (actionTime >= skillDuration) End();
         }
 
@@ -249,6 +265,8 @@ namespace Zaron
             transform.SetPositionAndRotation(position, Quaternion.identity);
             body.enabled = true;
             pointerTarget = null;
+            rig.transform.localPosition = Vector3.zero;
+            rig.Play(Clip.Move);
             End();
             stats.OnRespawn();
         }

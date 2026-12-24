@@ -21,16 +21,15 @@ namespace Zaron
         {
             LootDrop drop = Create("Ouro", position, player);
             drop.gold = amount;
-            drop.icon = Shapes.CreateGlow(PrimitiveType.Cylinder, "Moedas", drop.transform, Vector3.up * 0.2f,
-                new Vector3(0.35f, 0.05f, 0.35f), new Color(1f, 0.78f, 0.2f)).transform;
+            drop.icon = Models.Create("Moedas", drop.transform, Vector3.up * 0.04f, 0f, 1.5f).transform;
+            Effects.Sparks(position + Vector3.up * 0.2f, new Color(1.2f, 0.8f, 0.2f, 0.8f), 5);
         }
 
         public static void DropPotion(Vector3 position, PlayerStats player)
         {
             LootDrop drop = Create("Frasco", position, player);
             drop.potion = true;
-            drop.icon = Shapes.CreateGlow(PrimitiveType.Sphere, "Frasco", drop.transform, Vector3.up * 0.35f,
-                Vector3.one * 0.4f, new Color(0.9f, 0.1f, 0.12f)).transform;
+            drop.icon = Models.Create("Frasco", drop.transform, Vector3.up * 0.06f, 0f, 1.7f).transform;
         }
 
         public static void DropItem(Vector3 position, Item item, PlayerStats player)
@@ -38,8 +37,9 @@ namespace Zaron
             LootDrop drop = Create("Item", position, player);
             drop.item = item;
             Color color = Item.ColorOf(item.Rarity);
-            Vector3 size = item.Slot == ItemSlot.Weapon ? new Vector3(0.14f, 0.14f, 1.2f) : new Vector3(0.6f, 0.25f, 0.6f);
-            drop.icon = Shapes.CreateGlow(PrimitiveType.Cube, "Item", drop.transform, Vector3.up * 0.35f, size, color).transform;
+            string model = item.Slot == ItemSlot.Weapon ? "ItemEspada" : "ItemCouraca";
+            drop.icon = Models.Create(model, drop.transform, Vector3.up * 0.3f, 0f, 1.25f).transform;
+            Effects.Disc("Brilho", drop.transform, 0.75f, new Color(color.r, color.g, color.b, 0.3f)).transform.localPosition = Vector3.up * 0.07f;
 
             // Feixe de luz: mais alto quanto mais raro.
             if (item.Rarity != Rarity.Worn)
@@ -47,7 +47,7 @@ namespace Zaron
                 float height = 1.2f + 1.3f * (int)item.Rarity;
                 color.a = 0.35f;
                 Shapes.CreateGlow(PrimitiveType.Cylinder, "Feixe", drop.transform, Vector3.up * height,
-                    new Vector3(0.18f, height, 0.18f), color);
+                    new Vector3(0.09f, height, 0.09f), color);
             }
         }
 
@@ -71,6 +71,7 @@ namespace Zaron
                 return;
             }
             if (age < Delay || player.IsDead) return;
+            if (potion && player.Potions >= PlayerStats.MaxPotions) return; // cinto cheio: fica no chão
 
             Vector3 offset = player.transform.position - transform.position;
             offset.y = 0f;
@@ -79,10 +80,7 @@ namespace Zaron
             if (offset.magnitude > 0.6f) return;
 
             if (gold > 0) player.AddGold(gold);
-            else if (potion)
-            {
-                if (!player.AddPotion()) return; // cinto cheio: o frasco fica no chão
-            }
+            else if (potion) player.AddPotion();
             else player.TakeItem(item);
             Destroy(gameObject);
         }

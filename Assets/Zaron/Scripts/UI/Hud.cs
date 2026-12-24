@@ -27,7 +27,7 @@ namespace Zaron
         PlayerStats player;
         ArenaGame game;
         Camera lens;
-        Sprite circle;
+        Sprite circle, globeShape, ringShape;
         Font font;
 
         Image healthGlobe, furyGlobe, hurt;
@@ -44,7 +44,9 @@ namespace Zaron
             player = stats;
             game = arena;
             lens = gameCamera;
-            circle = CreateSprite(false);
+            circle = CreateSprite(SpriteShape.Circle);
+            globeShape = CreateSprite(SpriteShape.Globe);
+            ringShape = CreateSprite(SpriteShape.Ring);
             font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
             Canvas canvas = gameObject.AddComponent<Canvas>();
@@ -55,7 +57,7 @@ namespace Zaron
             scaler.matchWidthOrHeight = 1f; // escala pela altura, igual ao GameInput
 
             // Escurece as bordas da tela e pisca em vermelho ao levar dano.
-            Sprite edges = CreateSprite(true);
+            Sprite edges = CreateSprite(SpriteShape.Edges);
             Stretch(CreateImage("Vinheta", transform, new Color(0f, 0f, 0f, 0.85f), edges).rectTransform);
             hurt = CreateImage("Dano", transform, Color.clear, edges);
             Stretch(hurt.rectTransform);
@@ -224,13 +226,13 @@ namespace Zaron
         {
             Vector2 anchor = new Vector2(0.5f, 0f);
             Vector2 position = new Vector2(x, 100f);
-            Place(CreateImage(name + " aro", transform, new Color(0.30f, 0.26f, 0.22f), circle).rectTransform, anchor, position, Vector2.one * 182f);
             Place(CreateImage(name + " fundo", transform, new Color(0.05f, 0.03f, 0.04f), circle).rectTransform, anchor, position, Vector2.one * 166f);
-            Image globe = CreateImage(name, transform, color, circle);
+            Image globe = CreateImage(name, transform, color, globeShape);
             Place(globe.rectTransform, anchor, position, Vector2.one * 166f);
             globe.type = Image.Type.Filled;
             globe.fillMethod = Image.FillMethod.Vertical;
             globe.fillOrigin = 0; // enche de baixo para cima
+            Place(CreateImage(name + " aro", transform, new Color(0.62f, 0.50f, 0.36f), ringShape).rectTransform, anchor, position, Vector2.one * 200f);
             label = CreateText(name + " valor", transform, 34, anchor, position);
             return globe;
         }
@@ -275,13 +277,18 @@ namespace Zaron
             text.horizontalOverflow = HorizontalWrapMode.Overflow;
             text.verticalOverflow = VerticalWrapMode.Overflow;
             Place(text.rectTransform, anchor, position, new Vector2(400f, 60f));
+            Outline outline = item.AddComponent<Outline>();
+            outline.effectColor = new Color(0f, 0f, 0f, 0.8f);
+            outline.effectDistance = new Vector2(2f, -2f);
             return text;
         }
 
-        /// <summary>Gera um círculo cheio ou, com edges, só as bordas escuras da tela.</summary>
-        static Sprite CreateSprite(bool edges)
+        enum SpriteShape { Circle, Edges, Globe, Ring }
+
+        /// <summary>Desenha as formas da interface: círculo, bordas escuras, globo de vidro e aro de metal.</summary>
+        static Sprite CreateSprite(SpriteShape shape)
         {
-            const int size = 128;
+            const int size = 256;
             Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
             texture.wrapMode = TextureWrapMode.Clamp;
             float center = (size - 1) * 0.5f;
@@ -289,9 +296,29 @@ namespace Zaron
             {
                 for (int x = 0; x < size; x++)
                 {
-                    float distance = Vector2.Distance(new Vector2(x, y), new Vector2(center, center));
-                    float alpha = edges ? Mathf.Clamp01((distance / center - 0.55f) / 0.75f) : Mathf.Clamp01(center - distance);
-                    texture.SetPixel(x, y, new Color(1f, 1f, 1f, alpha));
+                    float u = (x - center) / center, v = (y - center) / center;
+                    float distance = Mathf.Sqrt(u * u + v * v);
+                    float light = 1f;
+                    float alpha = Mathf.Clamp01((1f - distance) * center);
+                    if (shape == SpriteShape.Edges) alpha = Mathf.Clamp01((distance - 0.55f) / 0.75f);
+                    else if (shape == SpriteShape.Globe)
+                    {
+                        // Escuro na beirada, líquido claro no meio e reflexo no alto à esquerda.
+                        float shine = Mathf.Clamp01(1f - Vector2.Distance(new Vector2(u * 0.8f, v), new Vector2(-0.28f, 0.52f)) / 0.42f);
+                        float swirl = Mathf.PerlinNoise(u * 2.5f + 5f, v * 2.5f + 5f);
+                        light = Mathf.Lerp(1.05f, 0.18f, distance * distance * distance) * (0.6f + 0.6f * swirl) + shine * shine * 0.55f;
+                    }
+                    else if (shape == SpriteShape.Ring)
+                    {
+                        float across = (distance - 0.82f) / 0.18f; // 0 por dentro, 1 por fora
+                        alpha = Mathf.Clamp01(alpha) * Mathf.Clamp01((distance - 0.82f) * center);
+                        float bevel = Mathf.Sin(Mathf.Clamp01(across) * 3.14f);
+                        float facing = distance > 0f ? (v - u) / distance * 0.5f + 0.5f : 0f;
+                        float studs = Mathf.Abs(Mathf.Sin(Mathf.Atan2(v, u) * 6f)) > 0.97f ? 0.35f : 0f;
+                        light = 0.10f + bevel * (0.25f + 0.65f * facing) + studs * bevel;
+                    }
+                    light = Mathf.Clamp01(light);
+                    texture.SetPixel(x, y, new Color(light, light, light, alpha));
                 }
             }
             texture.Apply();

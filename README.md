@@ -31,17 +31,20 @@ Atacar gera Fúria. Círculo vermelho no chão é golpe em área: saia de cima.
 
 ## Estrutura
 
-- `Assets/Zaron/Scripts/Core`: partida, cenário, entrada e bonecos provisórios
+- `Assets/Zaron/Scripts/Core`: partida, cenário, entrada, modelos, animação e efeitos
 - `Assets/Zaron/Scripts/Player`: jogador, atributos e câmera
 - `Assets/Zaron/Scripts/Combat`: vida e dano
 - `Assets/Zaron/Scripts/Enemies`: inimigos (os números ficam em `EnemyKind.cs`)
 - `Assets/Zaron/Scripts/Loot`: itens e raridades
 - `Assets/Zaron/Scripts/UI`: interface
 - `Assets/Zaron/Editor`: menu ZARON
+- `Assets/Zaron/Resources/Zaron`: modelos, texturas e shaders
+- `Tools/Arte`: programas em Python que geram os modelos e as texturas
 
 ## Decisões técnicas
 
-- Personagens e cenário são formas simples criadas por código, até existirem modelos 3D.
-- O protótipo usa o Built-in Render Pipeline para abrir sem configuração. Ele está em descontinuação: migrar para o URP antes de produzir a arte.
+- Modelos, texturas e animações são originais, gerados por código. Para refazer: `python3 Tools/Arte/texturas.py Assets/Zaron/Resources/Zaron/Texturas`, `python3 Tools/Arte/modelos.py Assets/Zaron/Resources/Zaron/Modelos` e `python3 Tools/Arte/metas.py`.
+- O jogo usa espaço de cor linear. O menu ZARON ativa isso sozinho.
+- O protótipo usa o Built-in Render Pipeline para abrir sem configuração. Ele está em descontinuação: ao migrar para o URP, só `Superficie.shader` precisa ser refeito.
 - O progresso ainda não é salvo ao fechar o jogo.
 - Ainda não há código de multiplayer.

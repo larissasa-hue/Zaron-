@@ -11,3 +11,4 @@
 *.jpg binary
 *.wav binary
 *.ogg binary
+*.bytes binary

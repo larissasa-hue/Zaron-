@@ -5,7 +5,7 @@ namespace Zaron
     /// <summary>Câmera alta e diagonal, com ângulo fixo, que segue o jogador.</summary>
     public class IsoCamera : MonoBehaviour
     {
-        public float distance = 20f;
+        public float distance = 15.5f;
         public float pitch = 52f;
         public float yaw = 45f;
         public float smoothTime = 0.12f;

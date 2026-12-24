@@ -33,6 +33,7 @@ namespace Zaron
 
             GameInput input = gameObject.AddComponent<GameInput>();
             view = CreateCamera();
+            Effects.Create(view.Lens);
             CreatePlayer(input);
             hud = new GameObject("HUD").AddComponent<Hud>();
             hud.Setup(input, stats, this, view.Lens);
@@ -97,7 +98,7 @@ namespace Zaron
             Camera lens = item.AddComponent<Camera>();
             lens.clearFlags = CameraClearFlags.SolidColor;
             lens.backgroundColor = new Color(0.012f, 0.010f, 0.018f);
-            lens.fieldOfView = 40f;
+            lens.fieldOfView = 35f;
             item.AddComponent<AudioListener>();
             return item.AddComponent<IsoCamera>();
         }
@@ -105,16 +106,33 @@ namespace Zaron
         void CreatePlayer(GameInput input)
         {
             GameObject root = CreateBody("Jogador", Vector3.zero, 1f);
-            Transform weapon;
-            Transform figure = Figures.Hero(root.transform, out weapon);
-            RuinedCathedral.AddFire(new Vector3(0f, 3.6f, 0f), root.transform, 12f, 1.9f);
+            Rig rig = Models.CreateRig("Heroi", root.transform, RigStyle.Hero);
+            CreateLantern(view.transform);
 
             stats = root.AddComponent<PlayerStats>();
             stats.Health.Died += OnPlayerDied;
             stats.Health.Damaged += OnPlayerDamaged;
             player = root.AddComponent<PlayerController>();
-            player.Setup(input, view, figure, weapon);
+            player.Setup(input, view, rig);
             view.Setup(root.transform);
+        }
+
+        /// <summary>
+        /// Raio de visão na escuridão. Fica entre a câmera e o jogador,
+        /// para iluminar o lado dos personagens que aparece na tela.
+        /// </summary>
+        static void CreateLantern(Transform camera)
+        {
+            GameObject lamp = new GameObject("Lanterna");
+            lamp.transform.SetParent(camera, false);
+            lamp.transform.localPosition = new Vector3(1.2f, 1.4f, 12f);
+            Light light = lamp.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.color = new Color(1f, 0.80f, 0.58f);
+            light.range = 13f;
+            light.intensity = 2.75f;
+            light.shadows = Application.isMobilePlatform ? LightShadows.None : LightShadows.Soft;
+            light.renderMode = LightRenderMode.ForcePixel;
         }
 
         EnemyAI Spawn(EnemyKind kind, float angle)
@@ -129,12 +147,12 @@ namespace Zaron
 
             float growth = Wave - 1;
             GameObject root = CreateBody(kind.Name, position, kind.Scale);
-            Renderer skin;
-            Transform figure = Figures.Enemy(kind, root.transform, out skin);
+            Rig rig = Models.CreateRig(kind.Model, root.transform, kind.Style);
+            Effects.Dust(position, 0.8f * kind.Scale, 7);
             root.AddComponent<Health>().Setup(Mathf.RoundToInt(kind.Health * (1f + 0.30f * growth)));
 
             EnemyAI enemy = root.AddComponent<EnemyAI>();
-            enemy.Setup(kind, Mathf.RoundToInt(kind.Damage * (1f + 0.20f * growth)), stats.Health, figure, skin);
+            enemy.Setup(kind, Mathf.RoundToInt(kind.Damage * (1f + 0.20f * growth)), stats.Health, rig);
             enemy.Hit += OnEnemyHit;
             enemy.Killed += OnEnemyKilled;
             enemy.Slammed += OnSlam;
