@@ -111,7 +111,7 @@ namespace Zaron
             Fire.Create(world, forge + new Vector3(1.05f, 0.9f, -1.15f), 0.8f, 9f, 2.2f, FireShadows);
             Merchant(world, "Ferreiro", new Vector3(6f, 0f, 6.3f), Color.white, 0, snow, open);
             Stall(world, "TendaPocoes", new Vector3(-2.6f, 0f, 9.4f), 12f, "Alquimista", Color.white, 1, snow, open);
-            Villager(world, "Ferreiro", new Vector3(-2.4f, 0f, -2.6f), new Color(0.62f, 0.68f, 0.85f), snow ? "Falar com Ilva, a cronista" : "Falar com Aurel, o cronista", "MISSÕES", open);
+            Villager(world, "Ferreiro", new Vector3(5f, 0f, -2f), new Color(0.62f, 0.68f, 0.85f), snow ? "Falar com Ilva, a cronista" : "Falar com Aurel, o cronista", "MISSÕES", open);
 
             Vector3 portal = new Vector3(-7.4f, 0f, 9.2f);
             Prop(world, "Portal", portal, -25f, new Vector3(4f, 4f, 0.8f));
