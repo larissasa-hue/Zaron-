@@ -1,0 +1,7 @@
+{
+    "name": "Zaron.Editor",
+    "rootNamespace": "Zaron.EditorTools",
+    "references": ["Zaron"],
+    "includePlatforms": ["Editor"],
+    "autoReferenced": true
+}
