@@ -1,3 +1,5 @@
+// Os estáticos deste arquivo se refazem sozinhos ao iniciar o jogo.
+#pragma warning disable UAL0010, UAL0013
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -8,7 +10,9 @@ namespace Zaron
     [RequireComponent(typeof(CharacterController), typeof(Health))]
     public class EnemyAI : MonoBehaviour
     {
-        enum State { Rise, Chase, Windup, Recover, Stagger, Dead }
+        enum State { Rise, Chase, Windup, Recover, Stagger, Special, Dead }
+
+        const float SpecialTime = 1.1f;
 
         const float RiseTime = 0.7f;
         const float StaggerTime = 0.22f;
@@ -17,6 +21,26 @@ namespace Zaron
         static readonly List<EnemyAI> alive = new List<EnemyAI>();
         public static IReadOnlyList<EnemyAI> Alive { get { return alive; } }
 
+        /// <summary>Cópia da lista, segura para laços em que inimigos morrem.</summary>
+        public static List<EnemyAI> Snapshot() { return new List<EnemyAI>(alive); }
+
+        /// <summary>O mais próximo do ponto, contando a partir da borda do corpo.</summary>
+        public static EnemyAI Nearest(Vector3 point, float maxDistance)
+        {
+            EnemyAI best = null;
+            foreach (EnemyAI enemy in alive)
+            {
+                Vector3 offset = enemy.transform.position - point;
+                offset.y = 0f;
+                float distance = offset.magnitude - enemy.Radius;
+                if (distance >= maxDistance) continue;
+                maxDistance = distance;
+                best = enemy;
+            }
+            return best;
+        }
+
+        static readonly Color FrostColor = new Color(0.10f, 0.35f, 0.75f);
         static readonly Color WindupColor = new Color(0.55f, 0.16f, 0.03f);
         static readonly Color HurtColor = new Color(0.38f, 0.32f, 0.27f);
 
@@ -41,6 +65,10 @@ namespace Zaron
         State state;
         float stateTime;
         Vector3 push;
+        float staggerTime;
+        float chillUntil;
+        bool chilled;
+        System.Action special;
 
         public void Setup(EnemyKind kind, int power, Health player, Rig visual)
         {
@@ -48,6 +76,7 @@ namespace Zaron
             damage = power;
             target = player;
             rig = visual;
+            rig.Tint(kind.Tint);
             figure = visual.transform;
             Enter(State.Rise);
             figure.localPosition = Vector3.down * 2f;
@@ -83,7 +112,19 @@ namespace Zaron
         void Update()
         {
             if (target == null) return;
-            stateTime += Time.deltaTime;
+            // Congelado: os pequenos param, os grandes ficam lentos.
+            float pace = 1f;
+            if (chilled && state != State.Dead)
+            {
+                if (Time.time < chillUntil) pace = Kind.SlamRadius > 0f ? 0.45f : 0f;
+                else
+                {
+                    chilled = false;
+                    rig.Flash(state == State.Windup ? WindupColor : Color.black, state == State.Windup);
+                }
+            }
+            rig.Pace = pace;
+            stateTime += Time.deltaTime * pace;
 
             Vector3 toPlayer = target.transform.position - transform.position;
             toPlayer.y = 0f;
@@ -118,24 +159,44 @@ namespace Zaron
                     if (stateTime >= Kind.Windup) Strike(toPlayer, distance);
                     break;
 
+                case State.Special:
+                    if (special != null && stateTime >= SpecialTime * 0.45f)
+                    {
+                        System.Action effect = special;
+                        special = null;
+                        effect();
+                    }
+                    if (stateTime >= SpecialTime) Enter(State.Chase);
+                    break;
+
                 case State.Recover:
                     if (stateTime >= Kind.Recover) Enter(State.Chase);
                     break;
 
                 case State.Stagger:
-                    if (stateTime >= StaggerTime) Enter(State.Chase);
+                    if (stateTime >= staggerTime) Enter(State.Chase);
                     break;
             }
 
             rig.Speed = velocity.magnitude;
             push = Vector3.MoveTowards(push, Vector3.zero, 30f * Time.deltaTime);
-            body.Move((velocity + push + Vector3.down * 5f) * Time.deltaTime);
+            body.Move((velocity * pace + push + Vector3.down * 5f) * Time.deltaTime);
         }
 
         void LateUpdate()
         {
             Camera view = Camera.main;
             if (bar != null && view != null) bar.rotation = view.transform.rotation;
+        }
+
+        /// <summary>O chefe para, ergue os braços e solta o golpe especial.</summary>
+        public bool BeginSpecial(System.Action effect)
+        {
+            if (state != State.Chase || target.IsDead) return false;
+            Enter(State.Special);
+            special = effect;
+            rig.Flash(WindupColor, true);
+            return true;
         }
 
         void Animate()
@@ -145,6 +206,7 @@ namespace Zaron
                 case State.Windup: rig.Play(Clip.Windup, stateTime / Kind.Windup); break;
                 case State.Recover: rig.Play(Clip.Strike, stateTime / Kind.Recover); break;
                 case State.Stagger: rig.Play(Clip.Stagger); break;
+                case State.Special: rig.Play(Clip.Invoke, stateTime / SpecialTime); break;
                 case State.Dead: rig.Play(Clip.Dead); break;
                 default: rig.Play(Clip.Move); break;
             }
@@ -170,12 +232,13 @@ namespace Zaron
             if (Slammed != null) Slammed();
         }
 
-        public void TakeHit(int amount, bool critical, Vector3 direction)
+        public void TakeHit(int amount, bool critical, Vector3 direction, Element element)
         {
             if (!health.TakeDamage(amount)) return;
             if (Hit != null) Hit(this, amount, critical);
             Vector3 wound = transform.position + Vector3.up * (1.2f * Kind.Scale) - direction * Radius;
-            Effects.Blood(wound, direction, critical ? 1.6f : 1f);
+            if (element == Element.Steel) Effects.Blood(wound, direction, critical ? 1.6f : 1f);
+            else Effects.Trail(wound, element, 0.8f * Kind.Scale);
             Effects.Sparks(wound, critical ? new Color(1.6f, 0.8f, 0.2f, 1f) : new Color(1.1f, 0.7f, 0.4f, 0.8f), critical ? 9 : 4);
             if (state != State.Windup) rig.Flash(HurtColor, false);
 
@@ -191,6 +254,25 @@ namespace Zaron
             // Grandes não recuam. Golpe já anunciado não é interrompido: é preciso esquivar.
             if (Kind.SlamRadius > 0f || state == State.Windup || state == State.Rise) return;
             push = direction * 6f;
+            staggerTime = StaggerTime;
+            Enter(State.Stagger);
+            rig.Flash(HurtColor, false);
+        }
+
+        /// <summary>Gelo: para os pequenos e deixa os grandes lentos.</summary>
+        public void Chill(float seconds)
+        {
+            if (IsDead) return;
+            chilled = true;
+            chillUntil = Time.time + seconds;
+            rig.Flash(FrostColor, true);
+        }
+
+        /// <summary>Atordoa por mais tempo e cancela o golpe, menos no chefe.</summary>
+        public void Stun(float seconds)
+        {
+            if (IsDead || Kind.Boss || state == State.Rise) return;
+            staggerTime = seconds;
             Enter(State.Stagger);
             rig.Flash(HurtColor, false);
         }

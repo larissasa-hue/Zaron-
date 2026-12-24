@@ -30,6 +30,13 @@ namespace Zaron
             Place(Vector3.zero);
         }
 
+        /// <summary>Deixa a câmera parada em um enquadramento, como na escolha de personagem.</summary>
+        public void Frame(Vector3 position, Vector3 lookAt)
+        {
+            target = null;
+            transform.SetPositionAndRotation(position, Quaternion.LookRotation(lookAt - position));
+        }
+
         /// <summary>Converte a direção do joystick para o chão, do ponto de vista da câmera.</summary>
         public Vector3 Flatten(Vector2 move)
         {

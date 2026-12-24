@@ -1,3 +1,5 @@
+// Os estáticos deste arquivo se refazem sozinhos ao iniciar o jogo.
+#pragma warning disable UAL0010, UAL0013
 using System.Collections.Generic;
 using UnityEngine;
 

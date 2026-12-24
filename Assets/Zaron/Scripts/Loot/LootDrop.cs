@@ -2,39 +2,61 @@ using UnityEngine;
 
 namespace Zaron
 {
-    /// <summary>Ouro, frasco ou equipamento no chão. Voa para o jogador quando ele chega perto.</summary>
+    /// <summary>Ouro, frasco, equipamento, flor ou estilhaço no chão.</summary>
     public class LootDrop : MonoBehaviour
     {
-        const float PickupRange = 2.6f;
-        const float Delay = 0.45f; // tempo para o jogador ver o que caiu
+        enum Kind { Gold, Potion, Gear, Herb, Shard }
 
         const float PotionLifetime = 45f;
+        const float Delay = 0.45f; // tempo para o jogador ver o que caiu
 
         PlayerStats player;
+        Kind kind;
         Item item;
-        int gold;
-        bool potion;
+        int amount = 1;
         float age;
+        float range = 2.6f;
         Transform icon;
+        bool spins = true;
 
         public static void DropGold(Vector3 position, int amount, PlayerStats player)
         {
-            LootDrop drop = Create("Ouro", position, player);
-            drop.gold = amount;
+            LootDrop drop = Create("Ouro", Kind.Gold, position, player);
+            drop.amount = amount;
             drop.icon = Models.Create("Moedas", drop.transform, Vector3.up * 0.04f, 0f, 1.5f).transform;
             Effects.Sparks(position + Vector3.up * 0.2f, new Color(1.2f, 0.8f, 0.2f, 0.8f), 5);
         }
 
         public static void DropPotion(Vector3 position, PlayerStats player)
         {
-            LootDrop drop = Create("Frasco", position, player);
-            drop.potion = true;
+            LootDrop drop = Create("Frasco", Kind.Potion, position, player);
             drop.icon = Models.Create("Frasco", drop.transform, Vector3.up * 0.06f, 0f, 1.7f).transform;
+        }
+
+        /// <summary>Flor que nasce no cenário. É preciso ir até ela.</summary>
+        public static LootDrop PlaceHerb(Vector3 position, PlayerStats player)
+        {
+            LootDrop drop = Create("Erva", Kind.Herb, position, player);
+            drop.icon = Models.Create("Erva", drop.transform, Vector3.zero, Random.Range(0f, 360f), 1.5f).transform;
+            drop.range = 1.3f;
+            drop.spins = false;
+            return drop;
+        }
+
+        /// <summary>Estilhaço divino: placed para os do cenário, solto para os que caem de inimigos.</summary>
+        public static LootDrop DropShard(Vector3 position, PlayerStats player, bool placed)
+        {
+            LootDrop drop = Create("Estilhaço", Kind.Shard, position, player);
+            drop.icon = Models.Create("Estilhaco", drop.transform, Vector3.zero, Random.Range(0f, 360f), placed ? 1.3f : 0.8f).transform;
+            if (placed) drop.range = 1.3f;
+            drop.spins = !placed;
+            Effects.Disc("Brilho", drop.transform, 0.6f, new Color(0.15f, 0.4f, 0.8f, 0.4f)).transform.localPosition = Vector3.up * 0.07f;
+            return drop;
         }
 
         public static void DropItem(Vector3 position, Item item, PlayerStats player)
         {
-            LootDrop drop = Create("Item", position, player);
+            LootDrop drop = Create("Item", Kind.Gear, position, player);
             drop.item = item;
             Color color = Item.ColorOf(item.Rarity);
             string model = item.Slot == ItemSlot.Weapon ? "ItemEspada" : "ItemCouraca";
@@ -51,12 +73,14 @@ namespace Zaron
             }
         }
 
-        static LootDrop Create(string name, Vector3 position, PlayerStats player)
+        static LootDrop Create(string name, Kind kind, Vector3 position, PlayerStats player)
         {
             GameObject root = new GameObject(name);
             position.y = 0f;
+            root.transform.SetParent(Places.Root, false);
             root.transform.position = position;
             LootDrop drop = root.AddComponent<LootDrop>();
+            drop.kind = kind;
             drop.player = player;
             return drop;
         }
@@ -64,25 +88,65 @@ namespace Zaron
         void Update()
         {
             age += Time.deltaTime;
-            icon.Rotate(0f, 90f * Time.deltaTime, 0f);
-            if (potion && age > PotionLifetime)
+            if (spins) icon.Rotate(0f, 90f * Time.deltaTime, 0f);
+            if (kind == Kind.Potion && age > PotionLifetime)
             {
                 Destroy(gameObject); // frascos que sobram não se acumulam no chão
                 return;
             }
             if (age < Delay || player.IsDead) return;
-            if (potion && player.Potions >= PlayerStats.MaxPotions) return; // cinto cheio: fica no chão
+            if (kind == Kind.Potion && player.Potions >= PlayerStats.MaxPotions) return; // cinto cheio: fica no chão
 
             Vector3 offset = player.transform.position - transform.position;
             offset.y = 0f;
-            if (offset.magnitude > PickupRange) return;
+            if (offset.magnitude > range) return;
             transform.position += offset.normalized * Mathf.Min(offset.magnitude, 11f * Time.deltaTime);
             if (offset.magnitude > 0.6f) return;
 
-            if (gold > 0) player.AddGold(gold);
-            else if (potion) player.AddPotion();
-            else player.TakeItem(item);
+            switch (kind)
+            {
+                case Kind.Gold: player.AddGold(amount); break;
+                case Kind.Potion: player.AddPotion(); break;
+                case Kind.Herb: player.AddHerbs(1); break;
+                case Kind.Shard: player.AddShards(1); break;
+                default: player.TakeItem(item); break;
+            }
             Destroy(gameObject);
+        }
+    }
+
+    /// <summary>Baú que se abre quando o jogador encosta.</summary>
+    public class Chest : MonoBehaviour
+    {
+        PlayerStats player;
+
+        public static Chest Place(Vector3 position, PlayerStats player)
+        {
+            GameObject item = Models.Create("Bau", Places.Root, position, Random.Range(180f, 270f), 1.15f);
+            Chest chest = item.AddComponent<Chest>();
+            chest.player = player;
+            return chest;
+        }
+
+        void Update()
+        {
+            if (player.IsDead) return;
+            Vector3 offset = player.transform.position - transform.position;
+            offset.y = 0f;
+            if (offset.magnitude > 1.5f) return;
+
+            Vector3 place = transform.position;
+            Effects.Burst(place + Vector3.up * 0.6f, Element.Holy, 1.2f);
+            Effects.Dust(place, 0.8f, 8);
+            for (int i = 0; i < 3; i++) LootDrop.DropGold(place + Around(), Random.Range(8, 16) + player.Level * 2, player);
+            LootDrop.DropShard(place + Around(), player, false);
+            if (Random.value < 0.5f) LootDrop.DropItem(place + Around(), Item.Roll(player.Level, 1.5f), player);
+            Destroy(gameObject);
+        }
+
+        static Vector3 Around()
+        {
+            return new Vector3(Random.Range(-1f, 1f), 0f, Random.Range(-1f, 1f));
         }
     }
 }

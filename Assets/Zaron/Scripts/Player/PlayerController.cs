@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 namespace Zaron
@@ -6,26 +5,25 @@ namespace Zaron
     [RequireComponent(typeof(CharacterController), typeof(PlayerStats))]
     public class PlayerController : MonoBehaviour
     {
-        enum Action { None, Attack, Skill, Dodge }
+        enum Action { None, Attack, Spin, Cast, Power, Dodge }
 
         [Header("Movimento")]
         public float speed = 6f;
         public float turnSpeed = 900f;
 
         [Header("Ataque")]
-        public float attackRange = 2.3f;
         public float attackArc = 140f;
-        public float attackDuration = 0.42f;
-        public float hitMoment = 0.16f;
-        public float aimAssistRange = 4f;
         public float criticalChance = 0.12f;
         public float furyPerHit = 9f;
 
-        [Header("Ciclone de Cinzas")]
-        public float skillCost = 40f;
-        public float skillRange = 3.4f;
-        public float skillDuration = 0.75f;
-        public int skillHits = 3;
+        [Header("Ciclone do Guerreiro")]
+        public float spinRange = 3.4f;
+        public float spinDuration = 0.75f;
+        public int spinHits = 3;
+
+        [Header("Magias")]
+        public float castDuration = 0.5f;
+        public float castMoment = 0.22f;
 
         [Header("Esquiva")]
         public float dodgeSpeed = 14f;
@@ -38,7 +36,8 @@ namespace Zaron
         GameInput input;
         IsoCamera view;
         Rig rig;
-        GameObject skillRing;
+        HeroClass hero;
+        GameObject spinRing;
         GameObject slashTrail;
 
         Action action;
@@ -49,18 +48,28 @@ namespace Zaron
         Vector3 dodgeDirection;
         EnemyAI pointerTarget;
         bool pointerWasHeld;
+        float auraTimer;
 
         public void Setup(GameInput gameInput, IsoCamera gameCamera, Rig visual)
         {
             input = gameInput;
             view = gameCamera;
             rig = visual;
-            skillRing = Effects.Arc("Ciclone", transform, 0.7f, skillRange, 320f, 0f, new Color(0.8f, 0.20f, 0.04f, 0.35f));
-            skillRing.transform.localPosition = Vector3.up * 1.1f;
-            skillRing.SetActive(false);
-            slashTrail = Effects.Arc("Rastro", transform, 0.8f, attackRange, 75f, -75f, new Color(0.6f, 0.5f, 0.38f, 0.35f));
+            hero = stats.Hero;
+            stats.GearChanged += ShowGear;
+            spinRing = Effects.Arc("Ciclone", transform, 0.7f, spinRange, 320f, 0f, new Color(0.8f, 0.20f, 0.04f, 0.35f));
+            spinRing.transform.localPosition = Vector3.up * 1.1f;
+            spinRing.SetActive(false);
+            slashTrail = Effects.Arc("Rastro", transform, 0.8f, 2.3f, 75f, -75f, new Color(0.6f, 0.5f, 0.38f, 0.35f));
             slashTrail.transform.localPosition = Vector3.up * 1.15f;
             slashTrail.SetActive(false);
+        }
+
+        /// <summary>Mostra o machado e as asas construídos na forja.</summary>
+        void ShowGear()
+        {
+            if (stats.AxeRank > 0) rig.SetWeapon("Machado" + stats.AxeRank);
+            if (stats.WingRank > 0) rig.SetWings("Asa" + stats.WingRank);
         }
 
         void Awake()
@@ -72,7 +81,7 @@ namespace Zaron
 
         void Update()
         {
-            if (input == null) return;
+            if (input == null || Time.timeScale == 0f) return;
             if (health.IsDead)
             {
                 rig.Play(Clip.Dead);
@@ -86,32 +95,49 @@ namespace Zaron
             ReadPointer(ref direction, ref wantsAttack);
 
             if (input.PotionPressed) stats.DrinkPotion();
+            if (input.PowerElixirPressed) stats.DrinkPowerElixir();
+            if (input.StoneElixirPressed) stats.DrinkStoneElixir();
+
+            bool free = action == Action.None || action == Action.Attack;
             if (input.DodgePressed && action != Action.Dodge && Time.time >= nextDodge) StartDodge(direction);
-            else if (input.SkillPressed && (action == Action.None || action == Action.Attack) && stats.SpendFury(skillCost)) Begin(Action.Skill);
+            else if (input.SkillPressed && free && stats.SpendFury(hero.SkillCost)) StartSkill();
+            else if (input.PowerPressed && free && stats.SpendFury(hero.PowerCost)) Begin(Action.Power);
             else if (wantsAttack && action == Action.None) StartAttack();
 
+            float pace = speed * stats.SpeedFactor;
             Vector3 velocity = Vector3.zero;
             actionTime += Time.deltaTime;
             switch (action)
             {
                 case Action.None:
-                    velocity = direction * speed;
+                    velocity = direction * pace;
                     Face(direction);
                     rig.Play(Clip.Move);
                     break;
                 case Action.Attack:
-                    velocity = direction * (speed * 0.2f);
+                    velocity = direction * (pace * (hero.Ranged ? 0.35f : 0.2f));
                     UpdateAttack();
                     break;
-                case Action.Skill:
-                    velocity = direction * (speed * 0.8f);
-                    UpdateSkill();
+                case Action.Spin:
+                    velocity = direction * (pace * 0.8f);
+                    UpdateSpin();
+                    break;
+                case Action.Cast:
+                    rig.Play(Clip.CastUp, actionTime / castDuration);
+                    if (hitsDone == 0 && actionTime >= castMoment) CastSkill();
+                    if (actionTime >= castDuration) End();
+                    break;
+                case Action.Power:
+                    rig.Play(Clip.Invoke, actionTime / castDuration);
+                    if (hitsDone == 0 && actionTime >= castMoment) CastPower();
+                    if (actionTime >= castDuration) End();
                     break;
                 case Action.Dodge:
                     velocity = dodgeDirection * dodgeSpeed;
                     if (actionTime >= dodgeDuration) End();
                     break;
             }
+            Aura();
             rig.Speed = velocity.magnitude;
             body.Move((velocity + Vector3.down * 8f) * Time.deltaTime);
         }
@@ -129,13 +155,13 @@ namespace Zaron
 
             Vector3 point;
             if (!view.GroundPoint(input.PointerPosition, out point)) return;
-            if (pressedNow || pointerTarget == null || pointerTarget.IsDead) pointerTarget = Nearest(point, 1.3f);
+            if (pressedNow || pointerTarget == null || pointerTarget.IsDead) pointerTarget = EnemyAI.Nearest(point, 1.3f);
             if (direction.sqrMagnitude > 0.01f) return; // o teclado tem prioridade
 
             if (pointerTarget != null)
             {
                 Vector3 toTarget = FlatOffset(pointerTarget);
-                if (toTarget.magnitude <= attackRange * 0.8f + pointerTarget.Radius) wantsAttack = true;
+                if (toTarget.magnitude <= hero.AttackRange * 0.8f + pointerTarget.Radius) wantsAttack = true;
                 else direction = toTarget.normalized;
                 return;
             }
@@ -150,7 +176,7 @@ namespace Zaron
             action = next;
             actionTime = 0f;
             hitsDone = 0;
-            skillRing.SetActive(next == Action.Skill);
+            spinRing.SetActive(next == Action.Spin);
         }
 
         void End()
@@ -158,7 +184,7 @@ namespace Zaron
             if (action == Action.Dodge) health.Invulnerable = false;
             action = Action.None;
             rig.transform.localRotation = Quaternion.identity;
-            skillRing.SetActive(false);
+            spinRing.SetActive(false);
             slashTrail.SetActive(false);
         }
 
@@ -169,7 +195,7 @@ namespace Zaron
             transform.rotation = Quaternion.LookRotation(dodgeDirection);
             rig.Play(Clip.Dodge);
             Effects.Dust(transform.position, 0.5f, 5);
-            nextDodge = Time.time + dodgeCooldown;
+            nextDodge = Time.time + dodgeCooldown * (1f - 0.18f * stats.WingRank);
             health.Invulnerable = true;
         }
 
@@ -177,72 +203,196 @@ namespace Zaron
         {
             Begin(Action.Attack);
             overhead = !overhead; // alterna corte lateral e golpe de cima
-            EnemyAI target = pointerTarget != null ? pointerTarget : Nearest(transform.position, aimAssistRange);
-            if (target == null) return;
+            FaceTarget(hero.Ranged ? hero.AttackRange + 1f : 4f);
+        }
+
+        EnemyAI FaceTarget(float range)
+        {
+            EnemyAI target = pointerTarget != null && !pointerTarget.IsDead ? pointerTarget : EnemyAI.Nearest(transform.position, range);
+            if (target == null) return null;
             Vector3 offset = FlatOffset(target);
             if (offset.sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(offset);
+            return target;
         }
 
         void UpdateAttack()
         {
-            if (hitsDone == 0 && actionTime >= hitMoment)
+            if (hitsDone == 0 && actionTime >= hero.HitMoment)
             {
                 hitsDone = 1;
-                int hits = HitEnemies(attackRange, attackArc, 1f);
-                if (hits > 0) stats.AddFury(furyPerHit);
+                if (hero.Ranged) Shoot();
+                else if (Swing(hero.AttackRange, attackArc, 1f) > 0) stats.AddFury(furyPerHit);
             }
-            rig.Play(overhead ? Clip.Overhead : Clip.Slash, actionTime / attackDuration);
-            slashTrail.SetActive(!overhead && actionTime > hitMoment && actionTime < hitMoment + 0.13f);
-            if (actionTime >= attackDuration) End();
+            if (hero.Ranged) rig.Play(Clip.Cast, actionTime / hero.AttackDuration);
+            else
+            {
+                rig.Play(overhead ? Clip.Overhead : Clip.Slash, actionTime / hero.AttackDuration);
+                slashTrail.SetActive(!overhead && actionTime > hero.HitMoment && actionTime < hero.HitMoment + 0.13f);
+            }
+            if (actionTime >= hero.AttackDuration) End();
         }
 
-        void UpdateSkill()
+        void Shoot()
         {
-            float step = skillDuration / skillHits;
-            if (hitsDone < skillHits && actionTime >= step * (hitsDone + 0.5f))
+            EnemyAI target = FaceTarget(hero.AttackRange + 1f);
+            Vector3 from = transform.position + transform.forward * 0.9f + Vector3.up * 1.25f;
+            switch (hero.Id)
+            {
+                case HeroId.Mage:
+                    Projectile.Launch(this, from, transform.forward, target, Element.Lightning, 21f, 1f, 0f, 120f, false);
+                    break;
+                case HeroId.Priestess:
+                    Projectile.Launch(this, from, transform.forward, target, Element.Holy, 17f, 0.9f, 1.7f, 120f, false);
+                    break;
+                default:
+                    Projectile.Launch(this, from, transform.forward, target, Element.Spirit, 12f, 1.15f, 0f, 420f, false);
+                    break;
+            }
+        }
+
+        void StartSkill()
+        {
+            Begin(hero.Id == HeroId.Warrior ? Action.Spin : Action.Cast);
+            if (hero.Ranged) FaceTarget(12f);
+        }
+
+        void UpdateSpin()
+        {
+            float step = spinDuration / spinHits;
+            if (hitsDone < spinHits && actionTime >= step * (hitsDone + 0.5f))
             {
                 hitsDone++;
-                HitEnemies(skillRange, 360f, 0.8f);
+                Swing(spinRange, 360f, 0.8f);
             }
             rig.Play(Clip.Spin);
             rig.transform.localRotation = Quaternion.Euler(0f, actionTime * -1300f, 0f);
-            skillRing.transform.localRotation = rig.transform.localRotation;
-            if (actionTime >= skillDuration) End();
+            spinRing.transform.localRotation = rig.transform.localRotation;
+            if (actionTime >= spinDuration) End();
         }
 
-        int HitEnemies(float range, float arc, float power)
+        void CastSkill()
+        {
+            hitsDone = 1;
+            switch (hero.Id)
+            {
+                case HeroId.Mage:
+                    FallingSpell.Cast(this, AimPoint(), Element.Fire, 3.3f, 2.5f, 0.55f);
+                    break;
+                case HeroId.Priestess:
+                    FallingSpell.Cast(this, AimPoint(), Element.Holy, 3.1f, 2.1f, 0.35f);
+                    break;
+                case HeroId.Shaman:
+                    for (int i = -2; i <= 2; i++)
+                    {
+                        Vector3 way = Quaternion.Euler(0f, i * 38f, 0f) * transform.forward;
+                        Projectile.Launch(this, transform.position + way + Vector3.up * 1.1f, way, null, Element.Spirit, 8.5f, 1.15f, 1.3f, 260f, true);
+                    }
+                    break;
+            }
+        }
+
+        void CastPower()
+        {
+            hitsDone = 1;
+            Vector3 center = transform.position + Vector3.up * 0.8f;
+            switch (hero.Id)
+            {
+                case HeroId.Mage:
+                    Effects.Burst(center, Element.Ice, 4.6f);
+                    Blast(transform.position, 4.6f, 0.9f, Element.Ice);
+                    foreach (EnemyAI enemy in EnemyAI.Snapshot())
+                    {
+                        if (FlatOffset(enemy).magnitude <= 4.6f + enemy.Radius) enemy.Chill(2.6f);
+                    }
+                    break;
+                case HeroId.Priestess:
+                    Effects.Pillar(transform.position, Element.Holy, 1.3f);
+                    stats.StartBlessing();
+                    stats.Heal(0.35f);
+                    break;
+                case HeroId.Shaman:
+                    Effects.Burst(center, Element.Spirit, 2.6f);
+                    stats.StartRite();
+                    break;
+                default:
+                    Effects.Dust(transform.position, 4.5f, 22);
+                    Effects.Burst(center, Element.Fire, 1.6f);
+                    view.Shake(0.5f);
+                    stats.StartShout();
+                    stats.Heal(0.12f);
+                    foreach (EnemyAI enemy in EnemyAI.Snapshot())
+                    {
+                        if (FlatOffset(enemy).magnitude <= 5f + enemy.Radius) enemy.Stun(1.4f);
+                    }
+                    break;
+            }
+        }
+
+        /// <summary>Onde a magia em área cai: no cursor, se houver inimigo perto dele; senão, no alvo mais próximo.</summary>
+        Vector3 AimPoint()
+        {
+            Vector3 point;
+            if (!input.UsingTouch && view.GroundPoint(input.PointerPosition, out point))
+            {
+                Vector3 reach = point - transform.position;
+                reach.y = 0f;
+                if (reach.magnitude <= 13f && EnemyAI.Nearest(point, 3f) != null) return point;
+            }
+            EnemyAI target = EnemyAI.Nearest(transform.position, 12f);
+            return target != null ? target.transform.position : transform.position + transform.forward * 5f;
+        }
+
+        /// <summary>Golpe de espada em arco. Devolve quantos inimigos acertou.</summary>
+        int Swing(float range, float arc, float power)
         {
             int hits = 0;
-            // Cópia da lista: um inimigo que morre sai de Alive durante o laço.
-            foreach (EnemyAI enemy in new List<EnemyAI>(EnemyAI.Alive))
+            foreach (EnemyAI enemy in EnemyAI.Snapshot())
             {
                 Vector3 offset = FlatOffset(enemy);
                 if (offset.magnitude > range + enemy.Radius) continue;
                 if (Vector3.Angle(transform.forward, offset) > arc * 0.5f) continue;
-
-                bool critical = Random.value < criticalChance;
-                float amount = stats.Damage * power * Random.Range(0.85f, 1.15f) * (critical ? 2f : 1f);
-                enemy.TakeHit(Mathf.Max(1, Mathf.RoundToInt(amount)), critical, offset.normalized);
+                Strike(enemy, power, Element.Steel, offset.normalized);
                 hits++;
-                if (critical) view.Shake(0.25f);
             }
             if (hits > 0) view.Shake(0.1f);
             return hits;
         }
 
-        EnemyAI Nearest(Vector3 point, float maxDistance)
+        /// <summary>Dano em todos dentro do círculo.</summary>
+        public void Blast(Vector3 center, float radius, float power, Element element)
         {
-            EnemyAI best = null;
-            foreach (EnemyAI enemy in EnemyAI.Alive)
+            foreach (EnemyAI enemy in EnemyAI.Snapshot())
             {
-                Vector3 offset = enemy.transform.position - point;
+                Vector3 offset = enemy.transform.position - center;
                 offset.y = 0f;
-                float distance = offset.magnitude - enemy.Radius;
-                if (distance >= maxDistance) continue;
-                maxDistance = distance;
-                best = enemy;
+                if (offset.magnitude <= radius + enemy.Radius) Strike(enemy, power, element, offset.normalized);
             }
-            return best;
+        }
+
+        public void Strike(EnemyAI enemy, float power, Element element, Vector3 direction)
+        {
+            bool critical = Random.value < criticalChance;
+            float amount = stats.Damage * power * Random.Range(0.85f, 1.15f) * (critical ? 2f : 1f);
+            enemy.TakeHit(Mathf.Max(1, Mathf.RoundToInt(amount)), critical, direction, element);
+            if (critical) view.Shake(0.25f);
+            if (hero.Id == HeroId.Priestess) stats.Heal(0.012f);
+        }
+
+        public void ShakeView(float amount)
+        {
+            view.Shake(amount);
+        }
+
+        /// <summary>Brilho em volta do herói enquanto um efeito está ativo.</summary>
+        void Aura()
+        {
+            auraTimer += Time.deltaTime * 14f;
+            if (auraTimer < 1f) return;
+            auraTimer = 0f;
+            Vector3 place = transform.position + new Vector3(Random.Range(-0.5f, 0.5f), Random.Range(0.1f, 1.4f), Random.Range(-0.5f, 0.5f));
+            if (stats.RiteActive) Effects.Trail(place, Element.Spirit, 0.35f);
+            if (stats.PowerElixirActive) Effects.Trail(place, Element.Fire, 0.2f);
+            if (stats.StoneElixirActive) Effects.Trail(place, Element.Ice, 0.2f);
         }
 
         void Face(Vector3 direction)
@@ -259,15 +409,21 @@ namespace Zaron
             return offset;
         }
 
-        public void Respawn(Vector3 position)
+        /// <summary>Teletransporte entre lugares.</summary>
+        public void Teleport(Vector3 position, float yaw)
         {
             body.enabled = false; // o CharacterController ignora teleporte se estiver ligado
-            transform.SetPositionAndRotation(position, Quaternion.identity);
+            transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
             body.enabled = true;
             pointerTarget = null;
+            End();
+        }
+
+        public void Respawn(Vector3 position)
+        {
+            Teleport(position, 45f);
             rig.transform.localPosition = Vector3.zero;
             rig.Play(Clip.Move);
-            End();
             stats.OnRespawn();
         }
     }

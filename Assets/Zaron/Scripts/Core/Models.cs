@@ -1,3 +1,5 @@
+// Os estáticos deste arquivo se refazem sozinhos ao iniciar o jogo.
+#pragma warning disable UAL0010, UAL0013
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
@@ -67,7 +69,13 @@ namespace Zaron
 
             Rig rig = figure.AddComponent<Rig>();
             rig.Setup(bones, skin, style);
+            if (Exists("Arma" + name)) rig.SetWeapon("Arma" + name);
             return rig;
+        }
+
+        static bool Exists(string name)
+        {
+            return Resources.Load<TextAsset>("Zaron/Modelos/" + name) != null;
         }
 
         static Model Load(string name)

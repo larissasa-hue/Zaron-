@@ -1,3 +1,5 @@
+// Os estáticos deste arquivo se refazem sozinhos ao iniciar o jogo.
+#pragma warning disable UAL0010, UAL0013
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -8,7 +10,7 @@ namespace Zaron
     /// </summary>
     public class Effects : MonoBehaviour
     {
-        const int Max = 900;
+        const int Max = 1400;
 
         struct Particle
         {
@@ -21,6 +23,10 @@ namespace Zaron
         static Effects current;
         static Material soft, plain;
 
+        /// <summary>Clima do lugar atual.</summary>
+        public static Color MistColor = new Color(0.05f, 0.065f, 0.10f, 0.20f);
+        public static bool Embers, Snow;
+
         readonly Particle[] particles = new Particle[Max];
         readonly Vector3[] vertices = new Vector3[Max * 4];
         readonly Color[] colors = new Color[Max * 4];
@@ -29,6 +35,7 @@ namespace Zaron
         Camera lens;
         int next;
         float mistTimer;
+        float weather;
 
         public static void Create(Camera camera)
         {
@@ -146,6 +153,71 @@ namespace Zaron
             current.Add(position, Vector3.zero, new Color(color.r, color.g, color.b, 0.6f), 0.7f, 2.5f, 0.12f, 0f, 0f);
         }
 
+        public static Color ColorOf(Element element)
+        {
+            switch (element)
+            {
+                case Element.Fire: return new Color(1f, 0.30f, 0.05f, 0.8f);
+                case Element.Ice: return new Color(0.25f, 0.62f, 1f, 0.7f);
+                case Element.Lightning: return new Color(0.45f, 0.42f, 1f, 0.9f);
+                case Element.Holy: return new Color(1f, 0.66f, 0.22f, 0.8f);
+                case Element.Spirit: return new Color(0.06f, 0.80f, 0.52f, 0.75f);
+                default: return new Color(1f, 0.7f, 0.4f, 0.8f);
+            }
+        }
+
+        /// <summary>Rastro de magia: núcleo claro e halo na cor do elemento.</summary>
+        public static void Trail(Vector3 position, Element element, float size)
+        {
+            if (current == null) return;
+            Color color = ColorOf(element);
+            current.Add(position + Around(0.08f * size), Around(0.5f), color, size, -size * 1.4f, 0.4f, 0f, 0.05f);
+            current.Add(position, Vector3.zero, new Color(0.9f, 0.9f, 0.9f, 0.6f), size * 0.4f, -size, 0.12f, 0f, 0f);
+        }
+
+        /// <summary>Explosão mágica no tamanho da área atingida.</summary>
+        public static void Burst(Vector3 position, Element element, float radius)
+        {
+            if (current == null) return;
+            Color color = ColorOf(element);
+            current.Add(position, Vector3.zero, new Color(color.r, color.g, color.b, 0.7f), radius * 1.2f, radius * 4f, 0.22f, 0f, 0f);
+            int count = Mathf.RoundToInt(8f + radius * 7f);
+            for (int i = 0; i < count; i++)
+            {
+                float angle = i * 6.28f / count + Random.Range(-0.2f, 0.2f);
+                Vector3 way = new Vector3(Mathf.Cos(angle), Random.Range(0f, 0.5f), Mathf.Sin(angle));
+                float reach = radius * Random.Range(1.2f, 2.2f);
+                current.Add(position + way * 0.2f, way * reach, color, Random.Range(0.3f, 0.6f) * (0.6f + radius * 0.25f), -0.4f, Random.Range(0.3f, 0.55f), element == Element.Fire ? -1.5f : 0f, 0.05f);
+                if (i % 3 == 0) current.Add(position, way * reach * 1.6f + Vector3.up * 2f, new Color(1f, 1f, 1f, 0.9f), 0.07f, -0.05f, 0.5f, 6f, 0f);
+            }
+        }
+
+        /// <summary>Coluna de luz que sobe do chão.</summary>
+        public static void Pillar(Vector3 position, Element element, float width)
+        {
+            if (current == null) return;
+            Color color = ColorOf(element);
+            for (int i = 0; i < 26; i++)
+            {
+                Vector3 offset = Around(width * 0.6f);
+                offset.y = i * 0.22f;
+                current.Add(position + offset, Vector3.up * Random.Range(1f, 3.5f), color, Random.Range(0.5f, 1.1f) * width, -0.3f, Random.Range(0.35f, 0.7f), 0f, 0.03f);
+            }
+        }
+
+        /// <summary>Raio em zigue-zague entre dois pontos.</summary>
+        public static void Lightning(Vector3 from, Vector3 to)
+        {
+            if (current == null) return;
+            const int steps = 14;
+            for (int i = 0; i <= steps; i++)
+            {
+                Vector3 point = Vector3.Lerp(from, to, (float)i / steps) + Around(0.16f);
+                current.Add(point, Vector3.zero, ColorOf(Element.Lightning), 0.42f, -0.8f, 0.2f, 0f, 0f);
+                current.Add(point, Vector3.zero, new Color(1f, 1f, 1f, 0.9f), 0.13f, -0.2f, 0.14f, 0f, 0f);
+            }
+        }
+
         /// <summary>Poeira levantada por pancada, passo pesado ou inimigo saindo do chão.</summary>
         public static void Dust(Vector3 position, float radius, int count)
         {
@@ -207,12 +279,25 @@ namespace Zaron
         /// <summary>Névoa rasteira perto do que a câmera mostra.</summary>
         void Mist(float step)
         {
+            if (Embers || Snow)
+            {
+                weather += step * (Snow ? 26f : 12f);
+                while (weather > 1f)
+                {
+                    weather -= 1f;
+                    Vector3 around = lens.transform.position + lens.transform.forward * 15f;
+                    around += new Vector3(Random.Range(-13f, 13f), 0f, Random.Range(-13f, 13f));
+                    around.y = Snow ? Random.Range(4f, 8f) : 0.1f;
+                    if (Snow) Add(around, new Vector3(-0.5f, -1.5f, 0.2f) + Around(0.3f), new Color(0.6f, 0.68f, 0.8f, 0.8f), Random.Range(0.05f, 0.10f), 0f, 5f, 0f, 0.4f);
+                    else Add(around, new Vector3(0.3f, Random.Range(0.8f, 2f), 0f) + Around(0.4f), new Color(1.4f, 0.42f, 0.08f, 0.9f), Random.Range(0.04f, 0.09f), 0f, Random.Range(2f, 4f), -0.1f, 0f);
+                }
+            }
             mistTimer -= step;
             if (mistTimer > 0f) return;
             mistTimer = 0.55f;
             Vector3 center = lens.transform.position + lens.transform.forward * 20f;
             Vector3 position = new Vector3(center.x + Random.Range(-14f, 14f), Random.Range(0.5f, 1.1f), center.z + Random.Range(-14f, 14f));
-            Add(position, new Vector3(Random.Range(-0.3f, 0.3f), 0f, Random.Range(-0.3f, 0.3f)), new Color(0.05f, 0.065f, 0.10f, 0.20f), Random.Range(5f, 8f), 0.2f, 9f, 0f, 0.25f);
+            Add(position, new Vector3(Random.Range(-0.3f, 0.3f), 0f, Random.Range(-0.3f, 0.3f)), MistColor, Random.Range(5f, 8f), 0.2f, 9f, 0f, 0.25f);
         }
 
         /// <summary>Círculo no chão, mais forte na borda.</summary>

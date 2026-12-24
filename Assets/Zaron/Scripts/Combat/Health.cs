@@ -14,6 +14,9 @@ namespace Zaron
         /// <summary>Verdadeiro durante a esquiva.</summary>
         public bool Invulnerable { get; set; }
 
+        /// <summary>Muda o dano antes de ele valer: armadura, escudo de mana, elixires.</summary>
+        public Func<int, int> Filter { get; set; }
+
         public event Action<int> Damaged;
         public event Action Died;
 
@@ -51,6 +54,7 @@ namespace Zaron
         public bool TakeDamage(int amount)
         {
             if (IsDead || Invulnerable || amount <= 0) return false;
+            if (Filter != null) amount = Filter(amount);
             Current = Mathf.Max(0, Current - amount);
             if (Damaged != null) Damaged(amount);
             if (IsDead && Died != null) Died();

@@ -1,9 +1,11 @@
+// Os estáticos deste arquivo se refazem sozinhos ao iniciar o jogo.
+#pragma warning disable UAL0010, UAL0013
 using UnityEngine;
 
 namespace Zaron
 {
-    public enum RigStyle { Hero, Hollow, Brute }
-    public enum Clip { Move, Slash, Overhead, Spin, Dodge, Windup, Strike, Stagger, Dead }
+    public enum RigStyle { Hero, Hollow, Brute, Caster }
+    public enum Clip { Move, Slash, Overhead, Spin, Dodge, Windup, Strike, Stagger, Dead, Cast, CastUp, Invoke }
 
     /// <summary>
     /// Anima o esqueleto por código. Cada quadro monta uma pose alvo e os ossos vão até ela.
@@ -21,6 +23,8 @@ namespace Zaron
 
         /// <summary>Velocidade no chão, em metros por segundo.</summary>
         public float Speed { get; set; }
+        /// <summary>0 congela a animação, 1 é o normal.</summary>
+        public float Pace { get; set; }
 
         Transform[] bones;
         Renderer skin;
@@ -38,6 +42,42 @@ namespace Zaron
         float flashTime;
         bool flashHeld;
 
+        static readonly int ColorId = Shader.PropertyToID("_Color");
+        Color tint = Color.white;
+        GameObject weapon;
+        Transform wingR, wingL;
+
+        /// <summary>Escurece ou colore o corpo inteiro, para variações do mesmo modelo.</summary>
+        public void Tint(Color color) { tint = color; }
+
+        public void SetWeapon(string model)
+        {
+            if (weapon != null) Destroy(weapon);
+            weapon = Models.Create(model, bones[HandR], Vector3.zero);
+        }
+
+        public void SetWings(string model)
+        {
+            if (wingR != null)
+            {
+                Destroy(wingR.gameObject);
+                Destroy(wingL.gameObject);
+            }
+            wingR = Models.Create(model, bones[Chest], new Vector3(0.07f, 0.17f, -0.15f), 0f, 0.82f).transform;
+            wingL = Models.Create(model, bones[Chest], new Vector3(-0.07f, 0.17f, -0.15f), 0f, 0.82f).transform;
+            wingL.localScale = new Vector3(-0.82f, 0.82f, 0.82f);
+        }
+
+        void Flap()
+        {
+            if (wingR == null) return;
+            float open = clip == Clip.Dodge || clip == Clip.Spin || clip == Clip.CastUp || clip == Clip.Invoke ? 1f : runBlend * 0.6f;
+            float fold = Mathf.Lerp(48f, 4f, open);
+            float beat = Mathf.Sin((Time.time + seed) * Mathf.Lerp(1.6f, 7f, runBlend)) * Mathf.Lerp(3f, 13f, open);
+            wingR.localRotation = Quaternion.Euler(0f, fold, beat);
+            wingL.localRotation = Quaternion.Euler(0f, -fold, -beat);
+        }
+
         public void Setup(Transform[] skeleton, Renderer renderer, RigStyle rigStyle)
         {
             bones = skeleton;
@@ -47,6 +87,7 @@ namespace Zaron
             hipsRest = bones[Hips].localPosition;
             block = new MaterialPropertyBlock();
             seed = Random.Range(0f, 10f);
+            Pace = 1f;
             BuildPose();
             Apply(1f);
         }
@@ -69,15 +110,17 @@ namespace Zaron
         void LateUpdate()
         {
             if (bones == null) return;
-            float step = Time.deltaTime;
+            float step = Time.deltaTime * Pace;
             runBlend = Mathf.MoveTowards(runBlend, clip == Clip.Move ? Mathf.Clamp01(Speed / 3f) : 0f, step * 7f);
             stride += step * Speed * (style == RigStyle.Brute ? 2.0f : 2.35f) / transform.lossyScale.y;
 
             BuildPose();
-            bool fast = clip == Clip.Slash || clip == Clip.Overhead || clip == Clip.Strike;
+            bool fast = clip == Clip.Slash || clip == Clip.Overhead || clip == Clip.Strike || clip == Clip.Cast;
             Apply(1f - Mathf.Exp(-step * (fast ? 34f : 14f)));
 
-            if (!flashHeld) flashTime -= step;
+            if (!flashHeld) flashTime -= Time.deltaTime;
+            Flap();
+            block.SetColor(ColorId, tint);
             block.SetColor(FlashId, flashHeld || flashTime > 0f ? flash : Color.black);
             skin.SetPropertyBlock(block);
         }
@@ -109,6 +152,9 @@ namespace Zaron
                 case Clip.Strike: Strike(); break;
                 case Clip.Stagger: Stagger(); break;
                 case Clip.Dead: Dead(); break;
+                case Clip.Cast: Cast(); break;
+                case Clip.CastUp: CastUp(); break;
+                case Clip.Invoke: Invoke(); break;
             }
             Cape();
         }
@@ -144,6 +190,20 @@ namespace Zaron
                 Set(ForearmR, -34f, -16f);
                 Set(HandR, 72f + 10f * run, 10f);
             }
+            else if (style == RigStyle.Caster)
+            {
+                Set(Hips, 3f * run, swing * 7f);
+                Set(Spine, 2f + 7f * run, swing * -5f);
+                Set(Chest, 1f + breath * 1.2f + 5f * run, 8f * (1f - run) + swing * -9f);
+                Set(Neck, -3f * run, -4f * (1f - run));
+                Set(Head, -3f - 6f * run, -4f * (1f - run) + breath);
+                Set(ArmL, 4f + swing * 22f, 0f, 20f + breath);
+                Set(ForearmL, -42f - 14f * run, 40f);
+                Set(HandL, 8f);
+                Set(ArmR, -20f - swing * 9f, 0f, -14f);
+                Set(ForearmR, -44f, -14f);
+                Staff(-90f + 10f * run);
+            }
             else if (style == RigStyle.Hollow)
             {
                 float sway = Mathf.Sin((Time.time + seed) * 2.7f);
@@ -173,6 +233,61 @@ namespace Zaron
                 Set(ForearmR, -62f, -18f);
                 Set(HandR, -8f + breath * 2f);
             }
+        }
+
+        /// <summary>Gira a mão para o cajado ficar neste ângulo: -90 é em pé, 0 é apontado para a frente.</summary>
+        void Staff(float pitch)
+        {
+            float carried = pose[Hips].x + pose[Spine].x + pose[Chest].x + pose[ArmR].x + pose[ForearmR].x;
+            Set(HandR, pitch - carried);
+        }
+
+        /// <summary>Disparo: recua e aponta o cajado para o alvo.</summary>
+        void Cast()
+        {
+            float push = Mathf.SmoothStep(0f, 1f, (progress - 0.15f) / 0.25f) * (1f - Mathf.SmoothStep(0f, 1f, (progress - 0.7f) / 0.3f));
+            LegsWide(4f + 8f * push);
+            Set(Spine, Mathf.Lerp(-4f, 10f, push), Mathf.Lerp(18f, -14f, push));
+            Set(Chest, Mathf.Lerp(-4f, 8f, push), Mathf.Lerp(20f, -18f, push));
+            Set(Head, -4f, Mathf.Lerp(-28f, 24f, push));
+            Set(ArmR, Mathf.Lerp(-30f, -78f, push), 0f, -18f);
+            Set(ForearmR, Mathf.Lerp(-70f, -8f, push), -10f);
+            Staff(Mathf.Lerp(-110f, -38f, push));
+            Set(ArmL, Mathf.Lerp(-60f, 34f, push), 0f, 4f);
+            Set(ForearmL, -46f, 26f);
+        }
+
+        /// <summary>Magia em área: cajado erguido para o céu.</summary>
+        void CastUp()
+        {
+            float raise = Mathf.SmoothStep(0f, 1f, progress / 0.4f) * (1f - Mathf.SmoothStep(0f, 1f, (progress - 0.8f) / 0.2f));
+            LegsWide(4f);
+            Set(Spine, -9f * raise);
+            Set(Chest, -10f * raise);
+            Set(Head, -16f * raise);
+            Set(ArmR, Mathf.Lerp(-20f, -150f, raise), 0f, -20f);
+            Set(ForearmR, Mathf.Lerp(-44f, -10f, raise));
+            Staff(Mathf.Lerp(-90f, -104f, raise));
+            Set(ArmL, Mathf.Lerp(0f, -118f, raise), 0f, Mathf.Lerp(20f, -22f, raise));
+            Set(ForearmL, -24f, 10f);
+            Set(HandL, -30f * raise);
+        }
+
+        /// <summary>Bênção, rito, nova ou brado: braços abertos.</summary>
+        void Invoke()
+        {
+            float open = Mathf.SmoothStep(0f, 1f, progress / 0.35f) * (1f - Mathf.SmoothStep(0f, 1f, (progress - 0.8f) / 0.2f));
+            LegsWide(10f * open);
+            Set(Spine, -8f * open);
+            Set(Chest, -14f * open);
+            Set(Head, -20f * open);
+            Set(ArmL, -30f * open, 0f, Mathf.Lerp(20f, -48f, open));
+            Set(ForearmL, -18f, -10f);
+            Set(HandL, -40f * open);
+            Set(ArmR, -30f * open, 0f, Mathf.Lerp(-14f, 40f, open));
+            Set(ForearmR, -26f, 10f);
+            if (style == RigStyle.Caster) Staff(-90f);
+            else Set(HandR, 20f);
         }
 
         void LegsWide(float bend)

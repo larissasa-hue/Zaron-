@@ -1,3 +1,5 @@
+// Os estáticos deste arquivo se refazem sozinhos ao iniciar o jogo.
+#pragma warning disable UAL0010, UAL0013
 using UnityEngine;
 #if ZARON_INPUT_SYSTEM && ENABLE_INPUT_SYSTEM
 using UnityEngine.InputSystem;
@@ -5,7 +7,7 @@ using UnityEngine.InputSystem;
 
 namespace Zaron
 {
-    public enum TouchButton { Attack, Skill, Dodge, Potion }
+    public enum TouchButton { Attack, Skill, Power, Dodge, Potion }
 
     /// <summary>
     /// Único lugar do jogo que lê toque, teclado e mouse.
@@ -21,7 +23,12 @@ namespace Zaron
         public bool AttackHeld { get; private set; }
         public bool SkillPressed { get; private set; }
         public bool DodgePressed { get; private set; }
+        public bool PowerPressed { get; private set; }
         public bool PotionPressed { get; private set; }
+        public bool PowerElixirPressed { get; private set; }
+        public bool StoneElixirPressed { get; private set; }
+        public bool MenuPressed { get; private set; }
+        public bool UsePressed { get; private set; }
         public bool PointerHeld { get; private set; }
         public Vector2 PointerPosition { get; private set; }
 
@@ -36,7 +43,7 @@ namespace Zaron
 
         public static float ButtonRadius(TouchButton button)
         {
-            return Screen.height * (button == TouchButton.Attack ? 0.12f : 0.08f);
+            return Screen.height * (button == TouchButton.Attack ? 0.115f : button == TouchButton.Potion ? 0.065f : 0.075f);
         }
 
         public static Vector2 ButtonCenter(TouchButton button)
@@ -44,10 +51,11 @@ namespace Zaron
             float x, y;
             switch (button)
             {
-                case TouchButton.Skill: x = 0.46f; y = 0.13f; break;
-                case TouchButton.Dodge: x = 0.41f; y = 0.36f; break;
-                case TouchButton.Potion: x = 0.18f; y = 0.47f; break;
-                default: x = 0.20f; y = 0.20f; break;
+                case TouchButton.Skill: x = 0.45f; y = 0.12f; break;
+                case TouchButton.Power: x = 0.42f; y = 0.31f; break;
+                case TouchButton.Dodge: x = 0.26f; y = 0.43f; break;
+                case TouchButton.Potion: x = 0.09f; y = 0.44f; break;
+                default: x = 0.19f; y = 0.19f; break;
             }
             return new Vector2(Screen.safeArea.xMax - Screen.height * x, Screen.height * y);
         }
@@ -55,6 +63,7 @@ namespace Zaron
         int stickFinger = NoFinger;
         int attackFinger = NoFinger;
         bool stickSeen, attackSeen;
+        bool pointerCaptured;
 
         void Awake()
         {
@@ -64,7 +73,8 @@ namespace Zaron
         void Update()
         {
             stickSeen = attackSeen = false;
-            SkillPressed = DodgePressed = PotionPressed = false;
+            SkillPressed = PowerPressed = DodgePressed = PotionPressed = false;
+            PowerElixirPressed = StoneElixirPressed = MenuPressed = UsePressed = false;
 
             ReadTouches();
             if (!stickSeen) stickFinger = NoFinger;
@@ -77,6 +87,20 @@ namespace Zaron
             PointerHeld = false;
             Vector2 keys = ReadDesktop();
             Move = Vector2.ClampMagnitude(stick + keys, 1f);
+
+            if (Ui.Modal == null) return;
+            // Com uma janela aberta, nada chega ao personagem.
+            Move = Vector2.zero;
+            AttackHeld = PointerHeld = SkillPressed = PowerPressed = DodgePressed = PotionPressed = false;
+            PowerElixirPressed = StoneElixirPressed = false;
+        }
+
+        /// <summary>O clique que cai em um botão da interface não vira ordem de andar.</summary>
+        bool PointerFree(bool pressedNow, bool held)
+        {
+            if (pressedNow) pointerCaptured = Ui.Tap(PointerPosition);
+            if (!held) pointerCaptured = false;
+            return held && !pointerCaptured;
         }
 
         void HandleTouch(int id, Vector2 position, bool began)
@@ -84,8 +108,10 @@ namespace Zaron
             UsingTouch = true;
             if (began)
             {
+                if (Ui.Tap(position)) return;
                 if (Inside(TouchButton.Attack, position)) attackFinger = id;
                 else if (Inside(TouchButton.Skill, position)) SkillPressed = true;
+                else if (Inside(TouchButton.Power, position)) PowerPressed = true;
                 else if (Inside(TouchButton.Dodge, position)) DodgePressed = true;
                 else if (Inside(TouchButton.Potion, position)) PotionPressed = true;
                 else if (position.x < Screen.width * 0.45f && stickFinger == NoFinger)
@@ -138,14 +164,19 @@ namespace Zaron
                 AttackHeld |= k.jKey.isPressed;
                 DodgePressed |= k.spaceKey.wasPressedThisFrame;
                 SkillPressed |= k.eKey.wasPressedThisFrame;
+                PowerPressed |= k.rKey.wasPressedThisFrame;
                 PotionPressed |= k.qKey.wasPressedThisFrame;
+                PowerElixirPressed |= k.digit1Key.wasPressedThisFrame;
+                StoneElixirPressed |= k.digit2Key.wasPressedThisFrame;
+                UsePressed |= k.fKey.wasPressedThisFrame;
+                MenuPressed |= k.mKey.wasPressedThisFrame || k.escapeKey.wasPressedThisFrame;
             }
 
             Mouse m = Mouse.current;
             if (m != null && !UsingTouch)
             {
-                PointerHeld = m.leftButton.isPressed;
                 PointerPosition = m.position.ReadValue();
+                PointerHeld = PointerFree(m.leftButton.wasPressedThisFrame, m.leftButton.isPressed);
                 SkillPressed |= m.rightButton.wasPressedThisFrame;
             }
             return keys;
@@ -171,13 +202,18 @@ namespace Zaron
             AttackHeld |= Input.GetKey(KeyCode.J);
             DodgePressed |= Input.GetKeyDown(KeyCode.Space);
             SkillPressed |= Input.GetKeyDown(KeyCode.E);
+            PowerPressed |= Input.GetKeyDown(KeyCode.R);
             PotionPressed |= Input.GetKeyDown(KeyCode.Q);
+            PowerElixirPressed |= Input.GetKeyDown(KeyCode.Alpha1);
+            StoneElixirPressed |= Input.GetKeyDown(KeyCode.Alpha2);
+            UsePressed |= Input.GetKeyDown(KeyCode.F);
+            MenuPressed |= Input.GetKeyDown(KeyCode.M) || Input.GetKeyDown(KeyCode.Escape);
 
             // No celular o toque também simula o mouse; por isso só vale sem toque.
             if (!UsingTouch)
             {
-                PointerHeld = Input.GetMouseButton(0);
                 PointerPosition = Input.mousePosition;
+                PointerHeld = PointerFree(Input.GetMouseButtonDown(0), Input.GetMouseButton(0));
                 SkillPressed |= Input.GetMouseButtonDown(1);
             }
             return keys;
