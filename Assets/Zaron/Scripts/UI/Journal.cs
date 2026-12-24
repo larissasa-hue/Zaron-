@@ -7,11 +7,18 @@ using UnityEngine.UI;
 
 namespace Zaron
 {
-    /// <summary>Diário: missões, mapa, forja, alquimia, rituais e herói. O jogo pausa enquanto está aberto.</summary>
+    /// <summary>Diário: missões, mapa, mochila, forja, alquimia, rituais, herói, lojas e baú. O jogo pausa enquanto está aberto.</summary>
     public class Journal : MonoBehaviour
     {
-        static readonly string[] Tabs = { "MISSÕES", "MAPA", "FORJA", "ALQUIMIA", "RITUAIS", "HERÓI" };
-        const int MaxRows = 6;
+        static readonly string[] Tabs = { "MISSÕES", "MAPA", "MOCHILA", "FORJA", "ALQUIMIA", "RITUAIS", "HERÓI" };
+        const int MaxRows = 5;
+
+        class Entry
+        {
+            public string Title, Body, Button;
+            public Color Color;
+            public Action Action;
+        }
 
         class Row
         {
@@ -29,8 +36,15 @@ namespace Zaron
         readonly List<Text> tabLabels = new List<Text>();
         readonly List<Row> rows = new List<Row>();
         readonly List<Text> markers = new List<Text>();
+        readonly List<Entry> entries = new List<Entry>();
+        /// <summary>Botões da loja e do baú: comprar, vender, trocar ou guardar, retirar.</summary>
+        readonly Text[] modes = new Text[4];
+        Text pageLabel;
+        RectTransform previous, next;
         string tab = Tabs[0];
-        int used;
+        int mode;
+        int page;
+        Shop shop;
 
         public bool IsOpen { get { return window.gameObject.activeSelf; } }
 
@@ -45,11 +59,20 @@ namespace Zaron
             for (int i = 0; i < Tabs.Length; i++)
             {
                 string name = Tabs[i];
-                tabLabels.Add(Ui.AddButton(name, window, top, new Vector2(-560f + i * 206f, -46f), new Vector2(198f, 60f), 24, delegate { Open(name); }));
+                tabLabels.Add(Ui.AddButton(name, window, top, new Vector2(-590f + i * 176f, -46f), new Vector2(170f, 60f), 22, delegate { Open(name); }));
             }
             Ui.AddButton("X", window, top, new Vector2(664f, -46f), new Vector2(64f, 60f), 28, Close);
             header = Ui.Text("Bolsa", window, 24, top, new Vector2(0f, -106f), new Vector2(1340f, 34f), TextAnchor.MiddleCenter);
             header.color = Ui.Gold;
+            for (int i = 0; i < modes.Length; i++)
+            {
+                int index = i;
+                modes[i] = Ui.AddButton("", window, top, new Vector2(-330f + i * 220f, -166f), new Vector2(212f, 54f), 23, delegate { PickMode(index); });
+            }
+            Vector2 bottom = new Vector2(0.5f, 0f);
+            previous = (RectTransform)Ui.AddButton("<", window, bottom, new Vector2(-150f, 72f), new Vector2(90f, 50f), 28, delegate { page--; Refresh(); }).transform.parent;
+            next = (RectTransform)Ui.AddButton(">", window, bottom, new Vector2(150f, 72f), new Vector2(90f, 50f), 28, delegate { page++; Refresh(); }).transform.parent;
+            pageLabel = Ui.Text("Página", window, 22, bottom, new Vector2(0f, 72f), new Vector2(200f, 50f), TextAnchor.MiddleCenter);
             note = Ui.Text("Nota", window, 22, new Vector2(0.5f, 0f), new Vector2(0f, 30f), new Vector2(1340f, 40f), TextAnchor.MiddleCenter);
             note.color = Ui.Dim;
 
@@ -91,6 +114,14 @@ namespace Zaron
 
         public void Open(string name)
         {
+            page = 0;
+            mode = 0;
+            shop = null;
+            if (name.StartsWith("LOJA:"))
+            {
+                shop = game.Shops[int.Parse(name.Substring(5))];
+                name = "LOJA";
+            }
             tab = name;
             window.gameObject.SetActive(true);
             Ui.Modal = window;
@@ -105,6 +136,31 @@ namespace Zaron
             Time.timeScale = 1f;
         }
 
+        void PickMode(int index)
+        {
+            if (tab == "LOJA" && index == 3)
+            {
+                Open(shop.Craft);
+                return;
+            }
+            mode = index;
+            page = 0;
+            Refresh();
+        }
+
+        void ShowModes()
+        {
+            string[] labels = { null, null, null, null };
+            if (tab == "LOJA") labels = new[] { "COMPRAR", "VENDER", "TROCAR", shop.Craft };
+            else if (tab == "BAÚ") labels = new[] { "GUARDAR", "RETIRAR", null, null };
+            for (int i = 0; i < modes.Length; i++)
+            {
+                modes[i].transform.parent.gameObject.SetActive(labels[i] != null);
+                modes[i].text = labels[i] ?? "";
+                modes[i].color = i == mode ? Ui.Gold : Ui.Dim;
+            }
+        }
+
         void Refresh()
         {
             for (int i = 0; i < Tabs.Length; i++) tabLabels[i].color = Tabs[i] == tab ? Ui.Gold : Ui.Dim;
@@ -113,9 +169,13 @@ namespace Zaron
             {
                 if (player.Trophies[i] > 0) trophies += "     " + EnemyKind.Bosses[i].Trophy + " " + player.Trophies[i];
             }
-            header.text = "Ouro " + player.Gold + "     Flores " + player.Herbs + "     Estilhaços " + player.Shards + trophies;
+            string materials = "";
+            for (int i = 0; i < player.Materials.Length; i++) materials += "     " + Item.MaterialNames[i] + " " + player.Materials[i];
+            header.text = "Ouro " + player.Gold + "     Flores " + player.Herbs + "     Estilhaços " + player.Shards + materials + trophies;
+            header.fontSize = trophies.Length > 0 ? 18 : 22;
             note.text = "";
-            used = 0;
+            entries.Clear();
+            ShowModes();
             bool map = tab == "MAPA";
             mapBox.gameObject.SetActive(map);
 
@@ -123,15 +183,44 @@ namespace Zaron
             {
                 case "MISSÕES": ShowQuests(); break;
                 case "MAPA": ShowMap(); break;
+                case "MOCHILA": ShowBag(); break;
+                case "LOJA": ShowShop(); break;
+                case "BAÚ": ShowChest(); break;
                 case "FORJA": ShowForge(); break;
                 case "ALQUIMIA": ShowAlchemy(); break;
                 case "RITUAIS": ShowRites(); break;
                 default: ShowHero(); break;
             }
 
-            for (int i = 0; i < rows.Count; i++) rows[i].Box.gameObject.SetActive(i < used);
-            float width = map ? 560f : 1340f, height = map ? 148f : used > 5 ? 126f : 146f;
-            for (int i = 0; i < used; i++) Layout(rows[i], map ? 400f : 0f, 288f - i * (height + 10f), width, height, map);
+            bool moded = tab == "LOJA" || tab == "BAÚ";
+            int perPage = moded ? 4 : MaxRows;
+            int pages = Mathf.Max(1, (entries.Count + perPage - 1) / perPage);
+            page = Mathf.Clamp(page, 0, pages - 1);
+            previous.gameObject.SetActive(page > 0);
+            next.gameObject.SetActive(page < pages - 1);
+            pageLabel.text = pages > 1 ? (page + 1) + " de " + pages : "";
+
+            float width = map ? 560f : 1340f, height = map ? 140f : 136f, start = moded ? 216f : 288f;
+            for (int i = 0; i < rows.Count; i++)
+            {
+                int index = page * perPage + i;
+                bool show = i < perPage && index < entries.Count;
+                rows[i].Box.gameObject.SetActive(show);
+                if (!show) continue;
+                Fill(rows[i], entries[index]);
+                Layout(rows[i], map ? 400f : 0f, start - i * (height + 9f), width, height, map);
+            }
+        }
+
+        static void Fill(Row row, Entry entry)
+        {
+            row.Title.text = entry.Title;
+            row.Title.color = entry.Color;
+            row.Body.text = entry.Body;
+            row.Action = entry.Action;
+            row.ButtonBox.gameObject.SetActive(entry.Button != null);
+            row.Button.text = entry.Button ?? "";
+            row.Button.color = entry.Action != null ? Ui.Gold : new Color(0.40f, 0.36f, 0.33f);
         }
 
         static void Layout(Row row, float x, float y, float width, float height, bool narrow)
@@ -148,13 +237,80 @@ namespace Zaron
         /// <summary>Sem texto de botão, a linha é só informativa. Sem ação, o botão aparece apagado.</summary>
         void Add(string title, string body, string button, Action action)
         {
-            Row row = rows[used++];
-            row.Title.text = title;
-            row.Body.text = body;
-            row.Action = action;
-            row.ButtonBox.gameObject.SetActive(button != null);
-            row.Button.text = button ?? "";
-            row.Button.color = action != null ? Ui.Gold : new Color(0.40f, 0.36f, 0.33f);
+            Add(title, body, button, action, Ui.Gold);
+        }
+
+        void Add(string title, string body, string button, Action action, Color color)
+        {
+            entries.Add(new Entry { Title = title, Body = body, Button = button, Action = action, Color = color });
+        }
+
+        void ShowBag()
+        {
+            string[] slots = { "Arma", "Armadura", "Artefato" };
+            Item[] worn = { player.Weapon, player.Armor, player.Relic };
+            string text = "";
+            for (int i = 0; i < 3; i++) text += (i > 0 ? "\n" : "") + slots[i] + ": " + Describe(worn[i]);
+            Add("Equipado", text, null, null);
+            foreach (Item entry in player.Bag)
+            {
+                Item item = entry;
+                Add(item.Name, item.Describe() + "\n" + Compare(item) + "     Vale " + item.Value + " ouro", "EQUIPAR", delegate { player.Equip(item); }, Item.ColorOf(item.Rarity));
+            }
+            note.text = "Mochila " + player.Bag.Count + "/" + PlayerStats.BagSize + ". Venda para os comerciantes ou guarde no baú da cidade.";
+        }
+
+        string Compare(Item item)
+        {
+            Item worn = item.Slot == ItemSlot.Weapon ? player.Weapon : item.Slot == ItemSlot.Armor ? player.Armor : player.Relic;
+            int gap = item.Power - (worn == null ? 0 : worn.Power);
+            return gap > 0 ? "Melhor que o seu: +" + gap : gap < 0 ? "Pior que o seu: " + gap : "Igual ao seu";
+        }
+
+        void ShowShop()
+        {
+            if (mode == 1)
+            {
+                foreach (Item entry in player.Bag)
+                {
+                    Item item = entry;
+                    Add(item.Name, item.Describe() + "\n" + Compare(item) + "     Ele paga " + item.Value + " ouro", "VENDER", delegate { player.Sell(item); }, Item.ColorOf(item.Rarity));
+                }
+                for (int i = 0; i < player.Materials.Length; i++)
+                {
+                    MaterialKind kind = (MaterialKind)i;
+                    if (player.Materials[i] > 0) Add(Item.MaterialNames[i] + " (" + player.Materials[i] + ")", "Ele paga " + PlayerStats.MaterialValue[i] + " ouro por unidade.", "VENDER 1", delegate { player.SellMaterial(kind); });
+                }
+                if (entries.Count == 0) Add("Nada para vender", "Traga equipamentos e materiais que os monstros soltam.", null, null);
+            }
+            else
+            {
+                bool swap = mode == 2;
+                foreach (Offer entry in swap ? shop.Swaps : shop.Stock)
+                {
+                    Offer offer = entry;
+                    string body = (offer.Text != "" ? offer.Text + (offer.Item != null ? "     " + Compare(offer.Item) : "") + "\n" : "") + (swap ? "Em troca de " : "Custa ") + offer.Price;
+                    Action action = null;
+                    if (player.CanBuy(offer)) action = delegate { player.Buy(offer); };
+                    Add(offer.Title, body, offer.Sold ? "VENDIDO" : swap ? "TROCAR" : "COMPRAR", action, offer.Item != null ? Item.ColorOf(offer.Item.Rarity) : Ui.Gold);
+                }
+            }
+            note.text = shop.Name + ". Mochila " + player.Bag.Count + "/" + PlayerStats.BagSize + (player.BagFull ? ", cheia." : ".");
+        }
+
+        void ShowChest()
+        {
+            bool store = mode == 0;
+            foreach (Item entry in store ? player.Bag : player.Chest)
+            {
+                Item item = entry;
+                Action action = null;
+                if (store && player.Chest.Count < PlayerStats.ChestSize) action = delegate { player.Store(item); };
+                if (!store && !player.BagFull) action = delegate { player.Withdraw(item); };
+                Add(item.Name, item.Describe() + "\n" + Compare(item), store ? "GUARDAR" : "RETIRAR", action, Item.ColorOf(item.Rarity));
+            }
+            if (entries.Count == 0) Add(store ? "Mochila vazia" : "Baú vazio", "Os equipamentos que os monstros soltam vão para a mochila.", null, null);
+            note.text = "Baú " + player.Chest.Count + "/" + PlayerStats.ChestSize + ". Mochila " + player.Bag.Count + "/" + PlayerStats.BagSize + ". O mesmo baú abre em todas as cidades.";
         }
 
         void ShowQuests()
@@ -199,32 +355,15 @@ namespace Zaron
             game.Travel(region);
         }
 
-        static string Price(int gold, int herbs, int shards)
+        void Offer(string title, string effect, Recipe price, string verb, Action action)
         {
-            List<string> parts = new List<string>();
-            if (gold > 0) parts.Add(gold + " ouro");
-            if (herbs > 0) parts.Add(herbs + " flores");
-            if (shards > 0) parts.Add(shards + " estilhaços");
-            return "Custa " + string.Join(", ", parts.ToArray());
-        }
-
-        void Offer(string title, string effect, int gold, int herbs, int shards, string verb, Action action)
-        {
-            bool can = player.CanPay(gold, herbs, shards) && InPlace;
-            Add(title, effect + "\n" + Price(gold, herbs, shards), verb, can ? action : null);
+            Add(title, effect + "\nCusta " + price, verb, player.CanPay(price) && InPlace ? action : null);
         }
 
         void Craft(string kind, Recipe[] list, int rank, string effect, Action action)
         {
-            if (rank >= list.Length)
-            {
-                Add(kind + ": " + list[rank - 1].Name, "Nível máximo. " + effect, null, null);
-                return;
-            }
-            Recipe next = list[rank];
-            string price = Price(next.Gold, next.Herbs, next.Shards);
-            if (next.Trophy >= 0) price += ", " + next.TrophyCount + " " + EnemyKind.Bosses[next.Trophy].Trophy;
-            Add(kind + " " + (rank + 1) + "/3: " + next.Name, effect + "\n" + price, "CONSTRUIR", player.CanBuild(next) && InPlace ? action : null);
+            if (rank >= list.Length) Add(kind + ": " + list[rank - 1].Name, "Nível máximo. " + effect, null, null);
+            else Add(kind + " " + (rank + 1) + "/3: " + list[rank].Name, effect + "\nCusta " + list[rank], "CONSTRUIR", player.CanPay(list[rank]) && InPlace ? action : null);
         }
 
         /// <summary>Forja e rituais só funcionam nas cidades. Alquimia funciona em qualquer lugar.</summary>
@@ -235,31 +374,30 @@ namespace Zaron
             Craft("Machado épico", PlayerStats.Axes, player.AxeRank, "+9 de dano por nível. Troca a arma que aparece na mão.", player.ForgeAxe);
             Craft("Asas", PlayerStats.Wings, player.WingRank, "+7% de velocidade, +25 de vida e esquiva mais rápida por nível.", player.ForgeWings);
             int weapon = player.WeaponRank, armor = player.ArmorRank, strength = player.Strength;
-            Offer("Afiar arma, nível " + (weapon + 1), "+4 de dano. Total atual: +" + 4 * weapon, PlayerStats.GoldForRank(weapon), 0, PlayerStats.ShardsForRank(weapon), "MELHORAR", player.ForgeWeapon);
-            Offer("Reforçar armadura, nível " + (armor + 1), "+12 de vida e 3% menos dano recebido. Proteção atual: " + Mathf.RoundToInt(player.Protection * 100f) + "%", PlayerStats.GoldForRank(armor), 0, PlayerStats.ShardsForRank(armor), "MELHORAR", player.ForgeArmor);
-            Offer("Treinar força, nível " + (strength + 1), "+6% de dano em tudo. Total atual: +" + 6 * strength + "%", PlayerStats.GoldForRank(strength) + 15, 0, PlayerStats.ShardsForRank(strength), "TREINAR", player.TrainStrength);
+            Offer("Afiar arma, nível " + (weapon + 1), "+4 de dano. Total atual: +" + 4 * weapon, PlayerStats.WeaponPrice(weapon), "MELHORAR", player.ForgeWeapon);
+            Offer("Reforçar armadura, nível " + (armor + 1), "+12 de vida e 3% menos dano recebido. Proteção atual: " + Mathf.RoundToInt(player.Protection * 100f) + "%", PlayerStats.ArmorPrice(armor), "MELHORAR", player.ForgeArmor);
+            Offer("Treinar força, nível " + (strength + 1), "+6% de dano em tudo. Total atual: +" + 6 * strength + "%", PlayerStats.StrengthPrice(strength), "TREINAR", player.TrainStrength);
             if (!InPlace) note.text = "A forja só funciona nas cidades. Viaje pelo MAPA até Valdréa ou Nevhara.";
-            else note.text = "Troféus caem dos chefes. Estilhaços aparecem no chão das regiões, em baús e em inimigos grandes.";
+            else note.text = "Troféus caem dos chefes. Materiais caem dos monstros e são vendidos no mercado.";
         }
 
         void ShowAlchemy()
         {
-            Offer("Frasco de vida", "Cura 45% da vida. No cinto: " + player.Potions + " de " + PlayerStats.MaxPotions, 10, 2, 0, "PREPARAR", player.Potions < PlayerStats.MaxPotions ? player.BrewPotion : (Action)null);
-            if (player.Potions >= PlayerStats.MaxPotions) rows[used - 1].Button.color = new Color(0.40f, 0.36f, 0.33f);
-            Offer("Elixir da Força", "+30% de dano por 45 segundos. Você tem " + player.PowerElixirs, 15, 3, 1, "PREPARAR", player.BrewPowerElixir);
-            Offer("Elixir de Pedra", "30% menos dano recebido por 45 segundos. Você tem " + player.StoneElixirs, 15, 3, 1, "PREPARAR", player.BrewStoneElixir);
-            Offer("Essência Vital", "+10 de vida máxima para sempre. Já bebeu " + player.Vitality, 30, 5, 3, "BEBER", player.BrewVitality);
+            Offer("Frasco de vida", "Cura 45% da vida. No cinto: " + player.Potions + " de " + PlayerStats.MaxPotions, PlayerStats.PotionPrice, "PREPARAR", player.Potions < PlayerStats.MaxPotions ? player.BrewPotion : (Action)null);
+            Offer("Elixir da Força", "+30% de dano por 45 segundos. Você tem " + player.PowerElixirs, PlayerStats.ElixirPrice, "PREPARAR", player.BrewPowerElixir);
+            Offer("Elixir de Pedra", "30% menos dano recebido por 45 segundos. Você tem " + player.StoneElixirs, PlayerStats.ElixirPrice, "PREPARAR", player.BrewStoneElixir);
+            Offer("Essência Vital", "+10 de vida máxima para sempre. Já bebeu " + player.Vitality, PlayerStats.VitalityPrice, "BEBER", player.BrewVitality);
             note.text = "As flores-de-cinza nascem nas regiões. Elas brilham em roxo.";
         }
 
         void ShowRites()
         {
             int heart = player.HeartRites, sap = player.SapRites;
-            Offer("Ritual do Coração, nível " + (heart + 1), "+25 de vida máxima para sempre. Total atual: +" + 25 * heart, 20 + 20 * heart, PlayerStats.HerbsForRite(heart), 1 + heart / 2, "REALIZAR", player.RiteOfHeart);
+            Offer("Ritual do Coração, nível " + (heart + 1), "+25 de vida máxima para sempre. Total atual: +" + 25 * heart, PlayerStats.HeartPrice(heart), "REALIZAR", player.RiteOfHeart);
             if (sap >= 5) Add("Ritual da Seiva", "Nível máximo: você recupera 3% da vida por segundo.", null, null);
-            else Offer("Ritual da Seiva, nível " + (sap + 1) + " de 5", "Recupera mais 0,6% da vida por segundo, sempre.", 30 + 30 * sap, PlayerStats.HerbsForRite(sap) + 1, 2, "REALIZAR", player.RiteOfSap);
+            else Offer("Ritual da Seiva, nível " + (sap + 1) + " de 5", "Recupera mais 0,6% da vida por segundo, sempre.", PlayerStats.SapPrice(sap), "REALIZAR", player.RiteOfSap);
             if (player.SecondBreath) Add("Ritual do Segundo Fôlego", "Feito. Um golpe fatal deixa você vivo e cura 40%, a cada 2 minutos.", null, null);
-            else Offer("Ritual do Segundo Fôlego", "Um golpe fatal deixa você vivo e cura 40%, a cada 2 minutos.", 150, 8, 8, "REALIZAR", player.RiteOfBreath);
+            else Offer("Ritual do Segundo Fôlego", "Um golpe fatal deixa você vivo e cura 40%, a cada 2 minutos.", PlayerStats.BreathPrice, "REALIZAR", player.RiteOfBreath);
             note.text = InPlace ? "Os menires escutam. Cada ritual cobra mais que o anterior." : "Os rituais só funcionam no círculo de pedras das cidades.";
         }
 
@@ -274,13 +412,13 @@ namespace Zaron
             Add("Evolução " + (player.Stage + 1) + " de 4", steps + "\nCada evolução dá +8% de dano e de vida.", null, null);
 
             Add(hero.SkillName + " e " + hero.PowerName, hero.SkillText + " Custa " + hero.SkillCost + " de " + hero.Resource + ".\n" + hero.PowerText + " Custa " + hero.PowerCost + " de " + hero.Resource + ".", null, null);
-            Add("Equipamento", "Arma: " + Describe(player.Weapon) + "\nArmadura: " + Describe(player.Armor), null, null);
+            Add("Equipamento", "Arma: " + Describe(player.Weapon) + "\nArmadura: " + Describe(player.Armor) + "\nArtefato: " + Describe(player.Relic), null, null);
             Add("Trocar de personagem", "Começa de novo com outra classe. O progresso atual se perde.", "TROCAR", game.ChooseAgain);
         }
 
         static string Describe(Item item)
         {
-            return item == null ? "nenhuma" : item.Name + " +" + item.Power;
+            return item == null ? "vazio" : item.Name + ", +" + item.Power;
         }
     }
 }

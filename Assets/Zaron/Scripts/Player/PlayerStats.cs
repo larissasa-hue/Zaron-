@@ -1,24 +1,40 @@
 // Os estáticos deste arquivo se refazem sozinhos ao iniciar o jogo.
 #pragma warning disable UAL0010, UAL0013
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Zaron
 {
-    /// <summary>Preço de uma construção na forja.</summary>
+    /// <summary>Preço de qualquer coisa: construção, melhoria, ritual, compra ou troca.</summary>
     public class Recipe
     {
         public readonly string Name;
         public readonly int Gold, Herbs, Shards, Trophy, TrophyCount;
 
-        public Recipe(string name, int gold, int herbs, int shards, int trophy, int trophyCount)
+        /// <summary>Ferro, couro, osso e essência, na ordem de MaterialKind.</summary>
+        public readonly int[] Materials;
+
+        public Recipe(string name, int gold, int herbs, int shards, int trophy, int trophyCount, int iron = 0, int leather = 0, int bone = 0, int essence = 0)
         {
+            Materials = new[] { iron, leather, bone, essence };
             Name = name;
             Gold = gold;
             Herbs = herbs;
             Shards = shards;
             Trophy = trophy;
             TrophyCount = trophyCount;
+        }
+
+        public override string ToString()
+        {
+            List<string> parts = new List<string>();
+            if (Gold > 0) parts.Add(Gold + " ouro");
+            if (Herbs > 0) parts.Add(Herbs + (Herbs == 1 ? " flor" : " flores"));
+            if (Shards > 0) parts.Add(Shards + (Shards == 1 ? " estilhaço" : " estilhaços"));
+            for (int i = 0; i < Materials.Length; i++) if (Materials[i] > 0) parts.Add(Materials[i] + " " + Item.MaterialNames[i]);
+            if (Trophy >= 0) parts.Add(TrophyCount + " " + EnemyKind.Bosses[Trophy].Trophy);
+            return string.Join(", ", parts.ToArray());
         }
     }
 
@@ -43,6 +59,18 @@ namespace Zaron
         public float Fury { get; private set; }
         public Item Weapon { get; private set; }
         public Item Armor { get; private set; }
+        public Item Relic { get; private set; }
+
+        /// <summary>Mochila: equipamentos soltos pelos monstros. Baú: guardados na cidade.</summary>
+        public const int BagSize = 16;
+        public const int ChestSize = 40;
+        public readonly List<Item> Bag = new List<Item>();
+        public readonly List<Item> Chest = new List<Item>();
+        public readonly int[] Materials = new int[4];
+        public bool BagFull { get { return Bag.Count >= BagSize; } }
+
+        /// <summary>Chance de golpe crítico dada pelo artefato, de 0 a 1.</summary>
+        public float CriticalBonus { get { return Relic != null ? Relic.Power * 0.01f : 0f; } }
 
         // Melhorias permanentes, compradas na forja e na alquimia.
         public int WeaponRank { get; private set; }
@@ -135,7 +163,7 @@ namespace Zaron
         void Update()
         {
             if (IsDead) return;
-            if (Hero.Regen > 0f) AddFury(Hero.Regen * Time.deltaTime);
+            if (Hero.Regen > 0f) AddFury(Hero.Regen * (Relic != null ? 1f + Relic.Power * 0.02f : 1f) * Time.deltaTime);
             if (saved)
             {
                 saved = false;
@@ -244,24 +272,110 @@ namespace Zaron
             Say("+1 frasco", new Color(1f, 0.35f, 0.35f), 26);
         }
 
-        /// <summary>Equipa se for melhor. Senão, vira ouro.</summary>
+        public void AddMaterial(MaterialKind kind, int amount)
+        {
+            Materials[(int)kind] += amount;
+            Say("+" + amount + " " + Item.MaterialNames[(int)kind], new Color(0.82f, 0.76f, 0.66f), 26);
+        }
+
+        Item Worn(ItemSlot slot)
+        {
+            return slot == ItemSlot.Weapon ? Weapon : slot == ItemSlot.Armor ? Armor : Relic;
+        }
+
+        void Wear(Item item)
+        {
+            if (item.Slot == ItemSlot.Weapon) Weapon = item;
+            else if (item.Slot == ItemSlot.Relic) Relic = item;
+            else Armor = item;
+            health.ChangeMax(MaxHealthNow());
+        }
+
+        /// <summary>
+        /// Guarda na mochila. Se for melhor que o atual, já equipa e guarda o antigo.
+        /// Com a mochila cheia, o excedente vira ouro.
+        /// </summary>
         public void TakeItem(Item item)
         {
-            Item current = item.Slot == ItemSlot.Weapon ? Weapon : Armor;
-            if (current != null && item.Power <= current.Power)
+            Item current = Worn(item.Slot);
+            Item spare = item;
+            if (current == null || item.Power > current.Power)
             {
-                AddGold(5 + item.Power);
-                return;
+                Wear(item);
+                spare = current;
+                hud.Loot("Equipado: " + item.Name + "  (" + item.Describe() + ")", Item.ColorOf(item.Rarity));
             }
+            else hud.Loot("Na mochila: " + item.Name, Item.ColorOf(item.Rarity));
+            if (spare == null) return;
+            if (BagFull) EarnGold(spare.Value);
+            else Bag.Add(spare);
+        }
 
-            if (item.Slot == ItemSlot.Weapon) Weapon = item;
-            else
+        public void Equip(Item item)
+        {
+            if (!Bag.Remove(item)) return;
+            Item current = Worn(item.Slot);
+            Wear(item);
+            if (current != null) Bag.Add(current);
+        }
+
+        /// <summary>Move entre a mochila e o baú da cidade.</summary>
+        public void Store(Item item)
+        {
+            if (Chest.Count < ChestSize && Bag.Remove(item)) Chest.Add(item);
+        }
+
+        public void Withdraw(Item item)
+        {
+            if (!BagFull && Chest.Remove(item)) Bag.Add(item);
+        }
+
+        // ---------- comércio ----------
+
+        public static readonly int[] MaterialValue = { 8, 7, 5, 14 };
+
+        public void Sell(Item item)
+        {
+            if (!Bag.Remove(item)) return;
+            EarnGold(item.Value);
+            Notify(Goal.Trade, 1);
+        }
+
+        public void SellMaterial(MaterialKind kind)
+        {
+            if (Materials[(int)kind] <= 0) return;
+            Materials[(int)kind]--;
+            EarnGold(MaterialValue[(int)kind]);
+            Notify(Goal.Trade, 1);
+        }
+
+        public bool CanBuy(Offer offer)
+        {
+            return !offer.Sold && CanPay(offer.Price) && (offer.Item == null || !BagFull);
+        }
+
+        public void Buy(Offer offer)
+        {
+            if (!CanBuy(offer)) return;
+            Pay(offer.Price);
+            if (offer.Item != null)
             {
-                Armor = item;
-                health.ChangeMax(MaxHealthNow());
+                Bag.Add(offer.Item);
+                offer.Sold = true;
             }
-            string bonus = item.Slot == ItemSlot.Weapon ? " de dano" : " de vida";
-            hud.Loot("Equipado: " + item.Name + "  +" + item.Power + bonus, Item.ColorOf(item.Rarity));
+            else offer.Give(this);
+            Notify(Goal.Trade, 1);
+        }
+
+        // Compras não contam como coleta nas missões.
+        public void EarnGold(int amount) { Gold += amount; }
+        public void BuyHerbs(int amount) { Herbs += amount; }
+        public void BuyShards(int amount) { Shards += amount; }
+
+        public void GiveElixir(bool power)
+        {
+            if (power) PowerElixirs++;
+            else StoneElixirs++;
         }
 
         public void AddFury(float amount)
@@ -325,33 +439,45 @@ namespace Zaron
 
         // ---------- forja, alquimia e rituais ----------
 
-        public static int GoldForRank(int rank) { return 35 + 35 * rank; }
-        public static int ShardsForRank(int rank) { return 2 + rank; }
+        public static Recipe WeaponPrice(int rank) { return new Recipe("", 35 + 35 * rank, 0, 1 + rank, -1, 0, 1 + rank); }
+        public static Recipe ArmorPrice(int rank) { return new Recipe("", 35 + 35 * rank, 0, 1 + rank / 2, -1, 0, 1 + rank / 2, 1 + rank); }
+        public static Recipe StrengthPrice(int rank) { return new Recipe("", 50 + 40 * rank, 0, 2 + rank, -1, 0, 0, 0, 1 + rank); }
+        public static Recipe HeartPrice(int rank) { return new Recipe("", 20 + 20 * rank, 2 + rank, 1 + rank / 2, -1, 0, 0, 0, 1 + rank); }
+        public static Recipe SapPrice(int rank) { return new Recipe("", 30 + 30 * rank, 4 + rank, 2, -1, 0, 0, 0, 0, 1 + rank / 2); }
+        public static readonly Recipe BreathPrice = new Recipe("", 150, 8, 8, -1, 0, 0, 0, 5, 4);
+        public static readonly Recipe PotionPrice = new Recipe("", 10, 2, 0, -1, 0);
+        public static readonly Recipe ElixirPrice = new Recipe("", 15, 3, 1, -1, 0);
+        public static readonly Recipe VitalityPrice = new Recipe("", 30, 5, 2, -1, 0, 0, 0, 0, 2);
 
-        bool Pay(int gold, int herbs, int shards)
+        public bool CanPay(Recipe price)
         {
-            if (Gold < gold || Herbs < herbs || Shards < shards) return false;
-            Gold -= gold;
-            Herbs -= herbs;
-            Shards -= shards;
+            if (Gold < price.Gold || Herbs < price.Herbs || Shards < price.Shards) return false;
+            if (price.Trophy >= 0 && Trophies[price.Trophy] < price.TrophyCount) return false;
+            for (int i = 0; i < Materials.Length; i++) if (Materials[i] < price.Materials[i]) return false;
             return true;
         }
 
-        public bool CanPay(int gold, int herbs, int shards)
+        bool Pay(Recipe price)
         {
-            return Gold >= gold && Herbs >= herbs && Shards >= shards;
+            if (!CanPay(price)) return false;
+            Gold -= price.Gold;
+            Herbs -= price.Herbs;
+            Shards -= price.Shards;
+            if (price.Trophy >= 0) Trophies[price.Trophy] -= price.TrophyCount;
+            for (int i = 0; i < Materials.Length; i++) Materials[i] -= price.Materials[i];
+            return true;
         }
 
         public void ForgeWeapon()
         {
-            if (!Pay(GoldForRank(WeaponRank), 0, ShardsForRank(WeaponRank))) return;
+            if (!Pay(WeaponPrice(WeaponRank))) return;
             WeaponRank++;
             Notify(Goal.Forge, 1);
         }
 
         public void ForgeArmor()
         {
-            if (!Pay(GoldForRank(ArmorRank), 0, ShardsForRank(ArmorRank))) return;
+            if (!Pay(ArmorPrice(ArmorRank))) return;
             ArmorRank++;
             health.ChangeMax(MaxHealthNow());
             Notify(Goal.Forge, 1);
@@ -359,7 +485,7 @@ namespace Zaron
 
         public void TrainStrength()
         {
-            if (!Pay(GoldForRank(Strength) + 15, 0, ShardsForRank(Strength))) return;
+            if (!Pay(StrengthPrice(Strength))) return;
             Strength++;
             Notify(Goal.Forge, 1);
         }
@@ -367,27 +493,20 @@ namespace Zaron
         /// <summary>Preço de cada nível do machado e das asas. O troféu é -1 quando não pede nenhum.</summary>
         public static readonly Recipe[] Axes =
         {
-            new Recipe("Ceifa-Cangas", 90, 0, 5, -1, 0),
-            new Recipe("Fende-Sinos", 220, 0, 9, 0, 1),
-            new Recipe("Quebra-Deuses", 480, 0, 16, 2, 1)
+            new Recipe("Ceifa-Cangas", 90, 0, 4, -1, 0, 4, 2),
+            new Recipe("Fende-Sinos", 220, 0, 8, 0, 1, 8, 4),
+            new Recipe("Quebra-Deuses", 480, 0, 14, 2, 1, 12, 5, 0, 5)
         };
         public static readonly Recipe[] Wings =
         {
-            new Recipe("Asas de Corvo", 140, 4, 7, 0, 1),
-            new Recipe("Asas Espectrais", 300, 8, 12, 1, 1),
-            new Recipe("Asas do Deus Caído", 600, 12, 20, 2, 1)
+            new Recipe("Asas de Corvo", 140, 3, 6, 0, 1, 0, 5, 5),
+            new Recipe("Asas Espectrais", 300, 6, 10, 1, 1, 0, 6, 8, 5),
+            new Recipe("Asas do Deus Caído", 600, 10, 16, 2, 1, 6, 8, 8, 8)
         };
-
-        public bool CanBuild(Recipe recipe)
-        {
-            return CanPay(recipe.Gold, recipe.Herbs, recipe.Shards) && (recipe.Trophy < 0 || Trophies[recipe.Trophy] >= recipe.TrophyCount);
-        }
 
         bool Build(Recipe recipe)
         {
-            if (!CanBuild(recipe)) return false;
-            Pay(recipe.Gold, recipe.Herbs, recipe.Shards);
-            if (recipe.Trophy >= 0) Trophies[recipe.Trophy] -= recipe.TrophyCount;
+            if (!Pay(recipe)) return false;
             hud.Announce(recipe.Name.ToUpper(), new Color(1f, 0.72f, 0.3f));
             Notify(Goal.Forge, 1);
             return true;
@@ -408,11 +527,9 @@ namespace Zaron
             if (GearChanged != null) GearChanged();
         }
 
-        public static int HerbsForRite(int rank) { return 3 + rank; }
-
         public void RiteOfHeart()
         {
-            if (!Pay(20 + 20 * HeartRites, HerbsForRite(HeartRites), 1 + HeartRites / 2)) return;
+            if (!Pay(HeartPrice(HeartRites))) return;
             HeartRites++;
             health.ChangeMax(MaxHealthNow());
             FinishRite("RITUAL DO CORAÇÃO");
@@ -420,14 +537,14 @@ namespace Zaron
 
         public void RiteOfSap()
         {
-            if (SapRites >= 5 || !Pay(30 + 30 * SapRites, HerbsForRite(SapRites) + 1, 2)) return;
+            if (SapRites >= 5 || !Pay(SapPrice(SapRites))) return;
             SapRites++;
             FinishRite("RITUAL DA SEIVA");
         }
 
         public void RiteOfBreath()
         {
-            if (SecondBreath || !Pay(150, 8, 8)) return;
+            if (SecondBreath || !Pay(BreathPrice)) return;
             SecondBreath = true;
             FinishRite("RITUAL DO SEGUNDO FÔLEGO");
         }
@@ -442,28 +559,28 @@ namespace Zaron
 
         public void BrewPotion()
         {
-            if (Potions >= MaxPotions || !Pay(10, 2, 0)) return;
+            if (Potions >= MaxPotions || !Pay(PotionPrice)) return;
             Potions++;
             Notify(Goal.Brew, 1);
         }
 
         public void BrewPowerElixir()
         {
-            if (!Pay(15, 3, 1)) return;
+            if (!Pay(ElixirPrice)) return;
             PowerElixirs++;
             Notify(Goal.Brew, 1);
         }
 
         public void BrewStoneElixir()
         {
-            if (!Pay(15, 3, 1)) return;
+            if (!Pay(ElixirPrice)) return;
             StoneElixirs++;
             Notify(Goal.Brew, 1);
         }
 
         public void BrewVitality()
         {
-            if (!Pay(30, 5, 3)) return;
+            if (!Pay(VitalityPrice)) return;
             Vitality++;
             health.ChangeMax(MaxHealthNow());
             Notify(Goal.Brew, 1);

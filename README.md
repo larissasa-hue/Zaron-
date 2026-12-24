@@ -22,12 +22,16 @@ RPG de ação 3D de fantasia sombria para Android e iOS, feito em Unity 6.7 LTS 
 | Elixires | 1 e 2 | Botões ao lado do globo |
 | Falar, portal, ritual | F | Tocar no botão que aparece |
 | Diário e mapa | M | DIÁRIO e MAPA |
+| Mochila | B | MOCHILA |
 
 ## Como funciona
 
 - **Personagens:** Mago, Sacerdotisa, Xamã (masculino e feminino) e Guerreiro. Evoluem de título nos níveis 5, 10 e 15.
 - **Lugares:** cidades de Valdréa e Nevhara; Catedral de Orvhal, Brejo de Lamúria e Garganta de Karduun.
 - **Chefes:** Vharok, Ysmera e Karduun, a cada cinco hordas da região. Cada um abre novos caminhos no mapa.
+- **Comércio (nas cidades):** ferreiro, dois mestres de poções, tenda de materiais, tenda de artefatos e mascate. Todos vendem, compram e trocam. O estoque se renova a cada chegada.
+- **Mochila e baú:** a mochila leva 16 equipamentos; o baú da cidade guarda 40.
+- **Materiais:** Ferro Negro, Couro Grosso, Osso Antigo e Essência Sombria caem dos monstros e servem para construir.
 - **Missões:** história em capítulos e dois contratos que se renovam. A recompensa se recebe no Diário.
 - **Forja (nas cidades):** machados épicos, asas, arma, armadura e força.
 - **Alquimia:** frascos, elixires e Essência Vital, com flores-de-cinza.
@@ -40,7 +44,7 @@ RPG de ação 3D de fantasia sombria para Android e iOS, feito em Unity 6.7 LTS 
 - `Assets/Zaron/Scripts/Player`: classes (`HeroClass.cs`), atributos, controle e câmera
 - `Assets/Zaron/Scripts/Combat`: vida, dano e magias
 - `Assets/Zaron/Scripts/Enemies`: inimigos e chefes (números em `EnemyKind.cs`)
-- `Assets/Zaron/Scripts/World`: lugares (`Region.cs`, `Places.cs`) e missões (`Quests.cs`)
+- `Assets/Zaron/Scripts/World`: lugares (`Region.cs`, `Places.cs`) , comércio (`Shops.cs`) e missões (`Quests.cs`)
 - `Assets/Zaron/Scripts/Loot`: itens e coleta
 - `Assets/Zaron/Scripts/UI`: telas
 - `Assets/Zaron/Resources/Zaron`: modelos, texturas e shaders

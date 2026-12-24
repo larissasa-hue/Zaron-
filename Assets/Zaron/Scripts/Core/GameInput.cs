@@ -29,6 +29,7 @@ namespace Zaron
         public bool StoneElixirPressed { get; private set; }
         public bool MenuPressed { get; private set; }
         public bool UsePressed { get; private set; }
+        public bool BagPressed { get; private set; }
         public bool PointerHeld { get; private set; }
         public Vector2 PointerPosition { get; private set; }
 
@@ -74,7 +75,7 @@ namespace Zaron
         {
             stickSeen = attackSeen = false;
             SkillPressed = PowerPressed = DodgePressed = PotionPressed = false;
-            PowerElixirPressed = StoneElixirPressed = MenuPressed = UsePressed = false;
+            PowerElixirPressed = StoneElixirPressed = MenuPressed = UsePressed = BagPressed = false;
 
             ReadTouches();
             if (!stickSeen) stickFinger = NoFinger;
@@ -169,6 +170,7 @@ namespace Zaron
                 PowerElixirPressed |= k.digit1Key.wasPressedThisFrame;
                 StoneElixirPressed |= k.digit2Key.wasPressedThisFrame;
                 UsePressed |= k.fKey.wasPressedThisFrame;
+                BagPressed |= k.bKey.wasPressedThisFrame;
                 MenuPressed |= k.mKey.wasPressedThisFrame || k.escapeKey.wasPressedThisFrame;
             }
 
@@ -207,6 +209,7 @@ namespace Zaron
             PowerElixirPressed |= Input.GetKeyDown(KeyCode.Alpha1);
             StoneElixirPressed |= Input.GetKeyDown(KeyCode.Alpha2);
             UsePressed |= Input.GetKeyDown(KeyCode.F);
+            BagPressed |= Input.GetKeyDown(KeyCode.B);
             MenuPressed |= Input.GetKeyDown(KeyCode.M) || Input.GetKeyDown(KeyCode.Escape);
 
             // No celular o toque também simula o mouse; por isso só vale sem toque.

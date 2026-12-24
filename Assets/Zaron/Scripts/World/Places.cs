@@ -64,72 +64,135 @@ namespace Zaron
 
         static void Limits(Transform world, float half)
         {
-            HalfSize = half;
-            Block(world, new Vector3(0f, -0.5f, 0f), new Vector3(70f, 1f, 70f));
-            for (int side = -1; side <= 1; side += 2)
-            {
-                Block(world, new Vector3(0f, 3f, side * (half + 0.4f)), new Vector3(half * 2f + 2f, 6f, 1f));
-                Block(world, new Vector3(side * (half + 0.4f), 3f, 0f), new Vector3(1f, 6f, half * 2f + 2f));
-            }
+            Limits(world, -half, half);
         }
 
-        /// <summary>Praça com casas, forja, mercado, círculo ritual e portal.</summary>
+        /// <summary>Paredes invisíveis de um quadrado que vai de min a max nos dois eixos.</summary>
+        static void Limits(Transform world, float min, float max)
+        {
+            HalfSize = Mathf.Max(-min, max);
+            float middle = (min + max) * 0.5f, size = max - min;
+            Block(world, new Vector3(middle, -0.5f, middle), new Vector3(90f, 1f, 90f));
+            Block(world, new Vector3(middle, 3f, max + 0.4f), new Vector3(size + 2f, 6f, 1f));
+            Block(world, new Vector3(middle, 3f, min - 0.4f), new Vector3(size + 2f, 6f, 1f));
+            Block(world, new Vector3(max + 0.4f, 3f, middle), new Vector3(1f, 6f, size + 2f));
+            Block(world, new Vector3(min - 0.4f, 3f, middle), new Vector3(1f, 6f, size + 2f));
+        }
+
+        /// <summary>
+        /// Cidade com praça, rua do mercado, bairro dos rituais e portal.
+        /// A praça fica no alto da tela; o mercado e o círculo descem na direção da câmera.
+        /// </summary>
         static void City(Transform world, bool snow, System.Action<string> open)
         {
             System.Random dice = new System.Random(snow ? 21 : 5);
-            Models.Create(snow ? "ChaoNeve" : "ChaoCidade", world, Vector3.zero, snow ? 90f : 0f);
-            Limits(world, 13.5f);
+            Models.Create(snow ? "ChaoNeve" : "ChaoCidade", world, new Vector3(-6.5f, 0f, -6.5f), snow ? 90f : 0f);
+            Limits(world, -26f, 13.5f);
             string small = snow ? "CasaNeve1" : "Casa1", large = snow ? "CasaNeve2" : "Casa2";
 
-            // As casas ficam no fundo; do lado da câmera, só muros baixos e postes.
-            for (int i = 0; i < 4; i++)
+            // Casas no fundo; do lado da câmera, só muros baixos.
+            for (int i = 0; i < 6; i++)
             {
-                float along = -12f + i * 7.4f;
+                float along = -26.5f + i * 7.3f;
                 Models.Create(i % 2 == 0 ? large : small, world, new Vector3(along, 0f, 17.2f + i % 2 * 0.6f), dice.Next(-6, 6));
                 Models.Create(i % 2 == 0 ? small : large, world, new Vector3(17.4f + i % 2 * 0.5f, 0f, along - 1.5f), 90f + dice.Next(-6, 6));
             }
             Models.Create(small, world, new Vector3(17.5f, 0f, 18.5f), 45f);
-            for (int i = 0; i < 5; i++)
+            for (int i = 0; i < 7; i++)
             {
-                Models.Create("MuroBaixo", world, new Vector3(-12f + i * 6f, 0f, -14.6f), i * 180f);
-                Models.Create("MuroBaixo", world, new Vector3(-14.6f, 0f, -12f + i * 6f), 90f + i * 180f);
+                Models.Create("MuroBaixo", world, new Vector3(-23.5f + i * 6f, 0f, -27f), i * 180f);
+                Models.Create("MuroBaixo", world, new Vector3(-27f, 0f, -23.5f + i * 6f), 90f + i * 180f);
             }
 
+            // ----- praça: poço, forja, alquimia, cronista e portal
             Prop(world, "Poco", snow ? new Vector3(3.5f, 0f, 0.5f) : new Vector3(1.5f, 0f, 2.5f), 30f, new Vector3(2.2f, 1.2f, 2.2f));
-            Prop(world, "Barraca", new Vector3(-3.4f, 0f, 9.6f), 8f, new Vector3(2.6f, 2f, 1.6f));
-            Prop(world, "Barraca", new Vector3(10.2f, 0f, -3.6f), 82f, new Vector3(1.6f, 2f, 2.6f));
-            Prop(world, "Bau", new Vector3(12.2f, 0f, -7f), 250f, new Vector3(1f, 1f, 1f));
-
             Vector3 forge = new Vector3(7.8f, 0f, 8.4f);
             Prop(world, "Forja", forge, 40f, new Vector3(1.6f, 2f, 1.2f));
             Fire.Create(world, forge + new Vector3(1.05f, 0.9f, -1.15f), 0.8f, 9f, 2.2f, FireShadows);
-            Villager(world, "Ferreiro", new Vector3(6f, 0f, 6.3f), Color.white, snow ? "Falar com Harl, o ferreiro" : "Falar com Dorvo, o ferreiro", "FORJA", open);
-            Villager(world, "Alquimista", new Vector3(-3.2f, 0f, 7.6f), Color.white, snow ? "Falar com Sefra, a alquimista" : "Falar com Ilsene, a alquimista", "ALQUIMIA", open);
-            Villager(world, "Ferreiro", new Vector3(-2.4f, 0f, -4.4f), new Color(0.62f, 0.68f, 0.85f), "Falar com Aurel, o cronista", "MISSÕES", open);
-
-            Vector3 circle = new Vector3(-9.2f, 0f, -1.6f);
-            for (int i = 0; i < 5; i++)
-            {
-                float angle = (i * 72f + 20f) * Mathf.Deg2Rad;
-                Vector3 place = circle + new Vector3(Mathf.Sin(angle), 0f, Mathf.Cos(angle)) * 2.7f;
-                Prop(world, "Menir", place, angle * Mathf.Rad2Deg, new Vector3(0.8f, 2.6f, 0.6f)).transform.localScale = Vector3.one * 0.72f;
-            }
-            Effects.Disc("Círculo", world, 2.1f, new Color(0.05f, 0.55f, 0.36f, 0.6f)).transform.localPosition = circle + Vector3.up * 0.08f;
-            Lamp(world, circle + Vector3.up * 1.3f, new Color(0.25f, 1f, 0.65f), 6f, 1.3f);
-            Interactable.Place(world, circle, 1.8f, "Fazer um ritual", delegate { open("RITUAIS"); });
+            Merchant(world, "Ferreiro", new Vector3(6f, 0f, 6.3f), Color.white, 0, snow, open);
+            Stall(world, "TendaPocoes", new Vector3(-2.6f, 0f, 9.4f), 12f, "Alquimista", Color.white, 1, snow, open);
+            Villager(world, "Ferreiro", new Vector3(-2.4f, 0f, -2.6f), new Color(0.62f, 0.68f, 0.85f), snow ? "Falar com Ilva, a cronista" : "Falar com Aurel, o cronista", "MISSÕES", open);
 
             Vector3 portal = new Vector3(-7.4f, 0f, 9.2f);
             Prop(world, "Portal", portal, -25f, new Vector3(4f, 4f, 0.8f));
             Lamp(world, portal + new Vector3(0.6f, 2f, -1.4f), new Color(0.35f, 0.6f, 1f), 8f, 1.8f);
             Interactable.Place(world, portal + new Vector3(0.8f, 0f, -1.7f), 2f, "Usar o portal", delegate { open("MAPA"); });
 
-            Vector3[] posts = { new Vector3(-12f, 0f, -11.5f), new Vector3(3.8f, 0f, -11.8f), new Vector3(11.6f, 0f, 3f), new Vector3(1.8f, 0f, 12f), new Vector3(-12.4f, 0f, 5.2f) };
+            Prop(world, "Bau", new Vector3(11.4f, 0f, -0.6f), 250f, new Vector3(1.1f, 1f, 1.1f)).transform.localScale = Vector3.one * 1.45f;
+            Lamp(world, new Vector3(10.6f, 1.8f, -0.9f), new Color(1f, 0.74f, 0.40f), 6f, 1.4f);
+            Interactable.Place(world, new Vector3(10.6f, 0f, -0.8f), 1.9f, "Abrir seu baú", delegate { open("BAÚ"); });
+
+            // ----- rua do mercado
+            Stall(world, "TendaMateriais", new Vector3(-7f, 0f, -9f), 8f, "Alquimista", new Color(0.85f, 0.80f, 0.70f), 3, snow, open);
+            Stall(world, "TendaArtefatos", new Vector3(-1.6f, 0f, -10f), 0f, "Ferreiro", new Color(0.80f, 0.62f, 0.85f), 4, snow, open);
+            Stall(world, "TendaPocoes", new Vector3(3.8f, 0f, -9.4f), -8f, "Ferreiro", new Color(0.62f, 0.85f, 0.66f), 2, snow, open);
+            Stall(world, "Barraca", new Vector3(9f, 0f, -8f), -16f, "Ferreiro", new Color(0.95f, 0.72f, 0.55f), 5, snow, open);
+            Prop(world, "Bau", new Vector3(11.6f, 0f, -9.4f), 220f, new Vector3(1f, 1f, 1f));
+
+            // ----- bairro dos rituais
+            Vector3 circle = new Vector3(-17f, 0f, 1f);
+            for (int i = 0; i < 6; i++)
+            {
+                float angle = (i * 60f + 20f) * Mathf.Deg2Rad;
+                Vector3 place = circle + new Vector3(Mathf.Sin(angle), 0f, Mathf.Cos(angle)) * 3.3f;
+                Prop(world, "Menir", place, angle * Mathf.Rad2Deg, new Vector3(0.8f, 2.6f, 0.6f)).transform.localScale = Vector3.one * 0.85f;
+            }
+            Effects.Disc("Círculo", world, 2.5f, new Color(0.05f, 0.55f, 0.36f, 0.6f)).transform.localPosition = circle + Vector3.up * 0.08f;
+            Lamp(world, circle + Vector3.up * 1.4f, new Color(0.25f, 1f, 0.65f), 8f, 1.5f);
+            Interactable.Place(world, circle, 2f, "Fazer um ritual", delegate { open("RITUAIS"); });
+            for (int i = 0; i < 3; i++) Models.Create("Velas", world, circle + new Vector3(-1.2f + i * 1.2f, 0f, 1.6f), i * 50f);
+
+            // ----- jardim e cemitério perto da câmera
+            for (int i = 0; i < 6; i++)
+            {
+                Vector3 place = new Vector3(-23f + i % 3 * 2.6f, -0.05f, -13f - i / 3 * 3.4f);
+                Prop(world, i % 2 == 0 ? "Lapide" : "Cruz", place, 190f + dice.Next(-20, 20), new Vector3(0.8f, 1.4f, 0.4f));
+            }
+            for (int i = 0; i < 4; i++) Models.Create(i % 2 == 0 ? "Arvore1" : "Arvore2", world, new Vector3(-28.5f + i * 0.4f, 0f, 14f - i * 11f), i * 70f, 0.9f);
+            Models.Create("Arvore2", world, new Vector3(-12f, 0f, 12.8f), 30f, 0.8f);
+
+            Vector3[] posts =
+            {
+                new Vector3(-11.4f, 0f, -11.5f), new Vector3(1.2f, 0f, -12.4f), new Vector3(11.6f, 0f, 3f), new Vector3(1.8f, 0f, 12f),
+                new Vector3(-12.4f, 0f, 5.2f), new Vector3(-4.4f, 0f, -6.4f), new Vector3(6.4f, 0f, -5.2f), new Vector3(-20f, 0f, -9f)
+            };
             for (int i = 0; i < posts.Length; i++)
             {
                 Models.Create("Poste", world, posts[i], 160f + i * 40f);
-                Lamp(world, posts[i] + Vector3.up * 2.4f, new Color(1f, 0.66f, 0.34f), 8f, i < 3 ? 1.6f : 1.3f);
+                Lamp(world, posts[i] + Vector3.up * 2.4f, new Color(1f, 0.66f, 0.34f), 9f, 1.7f);
             }
-            for (int i = 0; i < 3; i++) Models.Create(i % 2 == 0 ? "Arvore1" : "Arvore2", world, new Vector3(-17f + i * 1.5f, 0f, 13f - i * 15f), i * 70f, 0.9f);
+
+            // Gente andando pelas ruas.
+            Walker.Place(world, "Alquimista", new Color(0.85f, 0.62f, 0.55f), new Vector3(-12f, 0f, -5f), new Vector3(8.5f, 0f, -4.2f));
+            Walker.Place(world, "Ferreiro", new Color(0.70f, 0.74f, 0.62f), new Vector3(8.5f, 0f, -12.8f), new Vector3(-13f, 0f, -14f));
+            Walker.Place(world, "Ferreiro", new Color(0.88f, 0.70f, 0.60f), new Vector3(4.6f, 0f, 9.8f), new Vector3(4.8f, 0f, -3.6f));
+            Walker.Place(world, "Alquimista", new Color(0.60f, 0.70f, 0.95f), new Vector3(-13f, 0f, 9f), new Vector3(-12.6f, 0f, -18f));
+            Walker.Place(world, "Alquimista", new Color(0.90f, 0.85f, 0.70f), new Vector3(-18f, 0f, -15f), new Vector3(6f, 0f, -19f));
+        }
+
+        /// <summary>Tenda com o dono atrás do balcão.</summary>
+        static void Stall(Transform world, string model, Vector3 position, float yaw, string person, Color tint, int shop, bool snow, System.Action<string> open)
+        {
+            Prop(world, model, position, yaw, new Vector3(2.6f, 2.2f, 1.5f));
+            Quaternion turn = Quaternion.Euler(0f, yaw, 0f);
+            Figure(world, person, position + turn * new Vector3(0.1f, 0f, 0.55f), yaw + 180f, tint);
+            Lamp(world, position + turn * new Vector3(0f, 1.9f, -0.9f), new Color(1f, 0.72f, 0.42f), 5.5f, 1.5f);
+            string label = "Negociar com " + Shop.ForCity(snow ? RegionId.Nevhara : RegionId.Valdrea)[shop].Name;
+            Interactable.Place(world, position + turn * new Vector3(0f, 0f, -1.5f), 2f, label, delegate { open("LOJA:" + shop); });
+        }
+
+        static void Merchant(Transform world, string person, Vector3 position, Color tint, int shop, bool snow, System.Action<string> open)
+        {
+            Villager(world, person, position, tint, "Negociar com " + Shop.ForCity(snow ? RegionId.Nevhara : RegionId.Valdrea)[shop].Name, "LOJA:" + shop, open);
+        }
+
+        static void Figure(Transform world, string model, Vector3 position, float yaw, Color tint)
+        {
+            GameObject item = new GameObject("Morador");
+            item.transform.SetParent(world, false);
+            item.transform.localPosition = position;
+            item.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+            Models.CreateRig(model, item.transform, RigStyle.Caster).Tint(tint);
         }
 
         static void Swamp(Transform world)

@@ -25,7 +25,7 @@ namespace Zaron
         Camera lens;
 
         Image healthGlobe, furyGlobe, hurt;
-        Text healthText, furyText, info, gear, title, bag, tracker, trackerNote, announce, loot, death, bossName, potionLabel, keys, powerSlot, stoneSlot, use;
+        Text healthText, furyText, info, gear, title, bag, tracker, trackerNote, announce, loot, death, bossName, potionLabel, keys, powerSlot, stoneSlot, use, bagButton;
         RectTransform xpFill, bossBar, bossFill, stickBase, stickKnob, useButton;
         readonly RectTransform[] buttons = new RectTransform[5];
         readonly List<Floater> floaters = new List<Floater>();
@@ -74,12 +74,13 @@ namespace Zaron
 
             Ui.AddButton("DIÁRIO", root, topRight, new Vector2(-110f, -44f), new Vector2(180f, 56f), 24, delegate { game.OpenMenu("MISSÕES"); });
             Ui.AddButton("MAPA", root, topRight, new Vector2(-290f, -44f), new Vector2(150f, 56f), 24, delegate { game.OpenMenu("MAPA"); });
+            bagButton = Ui.AddButton("MOCHILA", root, topRight, new Vector2(-476f, -44f), new Vector2(210f, 56f), 24, delegate { game.OpenMenu("MOCHILA"); });
             tracker = Ui.Text("Missões", root, 22, topRight, new Vector2(-220f, -150f), new Vector2(400f, 130f), TextAnchor.UpperRight);
             trackerNote = Ui.Text("Aviso de missão", root, 22, topRight, new Vector2(-220f, -240f), new Vector2(400f, 40f), TextAnchor.UpperRight);
             trackerNote.color = Ui.Gold;
 
             bossBar = Ui.Image("Chefe", root, new Color(0f, 0f, 0f, 0.8f), null).rectTransform;
-            Ui.Place(bossBar, top, new Vector2(0f, -84f), new Vector2(720f, 22f));
+            Ui.Place(bossBar, top, new Vector2(0f, -84f), new Vector2(620f, 22f));
             bossFill = BarFill(bossBar, new Color(0.55f, 0.05f, 0.08f));
             bossName = Label("Nome", bossBar, 32, new Vector2(0.5f, 1f), new Vector2(0f, 28f));
 
@@ -152,6 +153,8 @@ namespace Zaron
             info.text = "Nível " + player.Level + "   Ouro " + player.Gold;
             gear.text = "Dano " + player.Damage + "   Vida " + health.Max + "   Frascos " + player.Potions;
             title.text = player.Title;
+            bagButton.text = "MOCHILA " + player.Bag.Count + "/" + PlayerStats.BagSize;
+            bagButton.color = player.BagFull ? new Color(1f, 0.45f, 0.35f) : Ui.Parchment;
             bag.text = "Flores " + player.Herbs + "    Estilhaços " + player.Shards + "\n" + game.Region.Name + (game.Region.City ? "" : ", horda " + game.Wave);
             death.text = player.IsDead ? "VOCÊ CAIU" : "";
             powerSlot.text = (player.PowerElixirActive ? "ATIVO" : "FORÇA") + "\n" + player.PowerElixirs + (input.UsingTouch ? "" : "  [1]");
@@ -217,7 +220,7 @@ namespace Zaron
         void UpdateTouch()
         {
             bool touch = input.UsingTouch;
-            keys.text = touch || player.Level > 2 ? "" : "Mouse: andar e atacar    Botão direito: " + player.Hero.SkillName + "    R: " + player.Hero.PowerName + "    Espaço: esquiva    Q: frasco    M: diário";
+            keys.text = touch || player.Level > 2 ? "" : "Mouse: andar e atacar    Botão direito: " + player.Hero.SkillName + "    R: " + player.Hero.PowerName + "    Espaço: esquiva    Q: frasco    M: diário    B: mochila";
             for (int i = 0; i < buttons.Length; i++)
             {
                 buttons[i].gameObject.SetActive(touch);

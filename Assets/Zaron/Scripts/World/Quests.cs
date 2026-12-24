@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Zaron
 {
-    public enum Goal { Hollow, Penitent, Boss, Gold, Herbs, Shards, Forge, Brew, Wave, Ritual, Ysmera, Karduun, Travel }
+    public enum Goal { Hollow, Penitent, Boss, Gold, Herbs, Shards, Forge, Brew, Wave, Ritual, Ysmera, Karduun, Travel, Trade }
 
     public class Quest
     {
@@ -111,6 +111,8 @@ namespace Zaron
                     Text = "A flor-de-cinza só nasce onde um deus sangrou. Colha algumas: a alquimia começa por elas." },
                 new Quest { Main = true, Title = "Aço Faminto", Goal = Goal.Forge, Target = 1, Task = "Melhorias na forja", Gold = 50, Shards = 3, Xp = 60,
                     Text = "Estilhaços divinos ainda guardam força. Leve ouro e estilhaços à forja e melhore seu equipamento." },
+                new Quest { Main = true, Title = "Mãos que Trocam", Goal = Goal.Trade, Target = 3, Task = "Negócios feitos", Gold = 60, Herbs = 2, Xp = 65,
+                    Text = "O que os mortos largam tem comprador. Venda, compre ou troque com os comerciantes de Valdréa." },
                 new Quest { Main = true, Title = "O Dízimo dos Mortos", Goal = Goal.Gold, Target = 150, Task = "Ouro recolhido", Shards = 4, Xp = 80, ItemLuck = 1.6f,
                     Text = "O dízimo ficou espalhado entre os corpos. Ninguém mais vai cobrar por ele." },
                 new Quest { Main = true, Title = "A Canga", Goal = Goal.Penitent, Target = 4, Task = "Penitentes derrotados", Gold = 90, Shards = 3, Xp = 110,

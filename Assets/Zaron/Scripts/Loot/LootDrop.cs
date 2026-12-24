@@ -1,3 +1,5 @@
+// Os estáticos deste arquivo se refazem sozinhos ao iniciar o jogo.
+#pragma warning disable UAL0010, UAL0013
 using UnityEngine;
 
 namespace Zaron
@@ -5,7 +7,7 @@ namespace Zaron
     /// <summary>Ouro, frasco, equipamento, flor ou estilhaço no chão.</summary>
     public class LootDrop : MonoBehaviour
     {
-        enum Kind { Gold, Potion, Gear, Herb, Shard }
+        enum Kind { Gold, Potion, Gear, Herb, Shard, Material }
 
         const float PotionLifetime = 45f;
         const float Delay = 0.45f; // tempo para o jogador ver o que caiu
@@ -14,6 +16,8 @@ namespace Zaron
         Kind kind;
         Item item;
         int amount = 1;
+        MaterialKind material;
+        static readonly string[] MaterialModels = { "MatFerro", "MatCouro", "MatOsso", "MatEssencia" };
         float age;
         float range = 2.6f;
         Transform icon;
@@ -54,12 +58,21 @@ namespace Zaron
             return drop;
         }
 
+        /// <summary>Material solto por um monstro.</summary>
+        public static void DropMaterial(Vector3 position, MaterialKind kind, int amount, PlayerStats player)
+        {
+            LootDrop drop = Create("Material", Kind.Material, position, player);
+            drop.material = kind;
+            drop.amount = amount;
+            drop.icon = Models.Create(MaterialModels[(int)kind], drop.transform, Vector3.up * 0.05f, 0f, 1.5f).transform;
+        }
+
         public static void DropItem(Vector3 position, Item item, PlayerStats player)
         {
             LootDrop drop = Create("Item", Kind.Gear, position, player);
             drop.item = item;
             Color color = Item.ColorOf(item.Rarity);
-            string model = item.Slot == ItemSlot.Weapon ? "ItemEspada" : "ItemCouraca";
+            string model = item.Slot == ItemSlot.Weapon ? "ItemEspada" : item.Slot == ItemSlot.Armor ? "ItemCouraca" : "MatEssencia";
             drop.icon = Models.Create(model, drop.transform, Vector3.up * 0.3f, 0f, 1.25f).transform;
             Effects.Disc("Brilho", drop.transform, 0.75f, new Color(color.r, color.g, color.b, 0.3f)).transform.localPosition = Vector3.up * 0.07f;
 
@@ -109,6 +122,7 @@ namespace Zaron
                 case Kind.Potion: player.AddPotion(); break;
                 case Kind.Herb: player.AddHerbs(1); break;
                 case Kind.Shard: player.AddShards(1); break;
+                case Kind.Material: player.AddMaterial(material, amount); break;
                 default: player.TakeItem(item); break;
             }
             Destroy(gameObject);
@@ -140,6 +154,7 @@ namespace Zaron
             Effects.Dust(place, 0.8f, 8);
             for (int i = 0; i < 3; i++) LootDrop.DropGold(place + Around(), Random.Range(8, 16) + player.Level * 2, player);
             LootDrop.DropShard(place + Around(), player, false);
+            LootDrop.DropMaterial(place + Around(), (MaterialKind)Random.Range(0, 4), Random.Range(2, 4), player);
             if (Random.value < 0.5f) LootDrop.DropItem(place + Around(), Item.Roll(player.Level, 1.5f), player);
             Destroy(gameObject);
         }

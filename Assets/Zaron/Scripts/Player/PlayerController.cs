@@ -371,7 +371,7 @@ namespace Zaron
 
         public void Strike(EnemyAI enemy, float power, Element element, Vector3 direction)
         {
-            bool critical = Random.value < criticalChance;
+            bool critical = Random.value < criticalChance + stats.CriticalBonus;
             float amount = stats.Damage * power * Random.Range(0.85f, 1.15f) * (critical ? 2f : 1f);
             enemy.TakeHit(Mathf.Max(1, Mathf.RoundToInt(amount)), critical, direction, element);
             if (critical) view.Shake(0.25f);

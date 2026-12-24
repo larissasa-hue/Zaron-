@@ -21,6 +21,8 @@ namespace Zaron
         public int Kills { get; private set; }
         public EnemyAI Boss { get; private set; }
         public QuestLog Quests { get; private set; }
+        /// <summary>Comerciantes da cidade atual.</summary>
+        public Shop[] Shops { get; private set; }
 
         readonly int[] waves = new int[5];
         readonly bool[] bossDown = new bool[3];
@@ -57,6 +59,7 @@ namespace Zaron
             hud = new GameObject("HUD").AddComponent<Hud>();
             stats.Connect(hud);
             Quests = new QuestLog(stats, hud);
+            OpenShops();
             hud.Setup(input, stats, this, view.Lens);
             journal = new GameObject("Diário").AddComponent<Journal>();
             journal.Setup(stats, this);
@@ -71,6 +74,7 @@ namespace Zaron
                 if (journal.IsOpen) journal.Close();
                 else OpenMenu("MISSÕES");
             }
+            if (input.BagPressed && !journal.IsOpen) OpenMenu("MOCHILA");
             if (input.UsePressed && !journal.IsOpen) hud.UseNear();
 
             if (stats.IsDead)
@@ -127,8 +131,15 @@ namespace Zaron
             Effects.Burst(Arrival + Vector3.up, Element.Ice, 3f);
             hud.Announce(destination.Name.ToUpper(), Ui.Gold);
             nextWaveAt = Time.time + 3.5f;
-            if (!destination.City) Grow();
+            if (destination.City) OpenShops();
+            else Grow();
             Quests.Report(Goal.Travel, 1);
+        }
+
+        void OpenShops()
+        {
+            Shops = Shop.ForCity(Region.Id);
+            foreach (Shop shop in Shops) shop.Restock(stats.Level, Region.Id == RegionId.Nevhara);
         }
 
         Vector3 Arrival { get { return Region.City ? new Vector3(-5.2f, 0f, 5.4f) : new Vector3(0f, 0f, -3f); } }
@@ -310,6 +321,19 @@ namespace Zaron
             for (int i = 0; i < items; i++)
             {
                 if (Random.value < kind.ItemChance) LootDrop.DropItem(position + Scatter(), Item.Roll(stats.Level, kind.Luck), stats);
+            }
+
+            if (kind.Boss)
+            {
+                for (int i = 0; i < 4; i++) LootDrop.DropMaterial(position + Scatter(), (MaterialKind)i, 2, stats);
+            }
+            else if (kind.SlamRadius > 0f || Random.value < 0.34f)
+            {
+                // Os pequenos dão osso e couro; os grandes, ferro e essência.
+                bool large = kind.SlamRadius > 0f;
+                bool rare = Random.value < 0.35f;
+                MaterialKind drop = large ? (rare ? MaterialKind.Essence : MaterialKind.Iron) : Random.value < 0.18f ? MaterialKind.Iron : Random.value < 0.5f ? MaterialKind.Leather : MaterialKind.Bone;
+                LootDrop.DropMaterial(position + Scatter(), drop, large && !rare ? 2 : 1, stats);
             }
 
             float shardChance = kind.Boss ? 1f : kind.SlamRadius > 0f ? 0.5f : 0.05f;
