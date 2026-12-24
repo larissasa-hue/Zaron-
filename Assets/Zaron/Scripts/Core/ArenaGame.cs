@@ -3,23 +3,25 @@ using UnityEngine;
 namespace Zaron
 {
     /// <summary>
-    /// Monta a arena de teste ao iniciar e controla as ondas de inimigos.
-    /// A primeira onda tem um único inimigo.
+    /// Monta a cena de teste ao iniciar, controla as hordas e distribui o loot.
+    /// A cada cinco ondas aparece um chefe.
     /// </summary>
     public class ArenaGame : MonoBehaviour
     {
         const int IgnoreRaycastLayer = 2;
-        const float ArenaHalfSize = 18f;
+        const int BossEvery = 5;
 
-        public int maxEnemies = 5;
-        public float timeBetweenWaves = 2f;
-        public float respawnDelay = 2.5f;
+        public float timeBetweenWaves = 3f;
+        public float respawnDelay = 3f;
 
         public int Wave { get; private set; }
         public int Kills { get; private set; }
+        public EnemyAI Boss { get; private set; }
 
         PlayerController player;
-        Health playerHealth;
+        PlayerStats stats;
+        IsoCamera view;
+        Hud hud;
         float nextWaveAt;
         float respawnAt;
         bool waveRunning;
@@ -27,21 +29,21 @@ namespace Zaron
         void Awake()
         {
             Application.targetFrameRate = 60;
-            BuildWorld();
+            RuinedCathedral.Build();
 
             GameInput input = gameObject.AddComponent<GameInput>();
-            ThirdPersonCamera view = CreateCamera();
-            CreatePlayer(input, view);
+            view = CreateCamera();
+            CreatePlayer(input);
+            hud = new GameObject("HUD").AddComponent<Hud>();
+            hud.Setup(input, stats, this, view.Lens);
+            stats.Setup(hud);
 
-            GameObject hud = new GameObject("HUD");
-            hud.AddComponent<Hud>().Setup(input, playerHealth, this);
-
-            nextWaveAt = Time.time + 1.5f;
+            nextWaveAt = Time.time + 2f;
         }
 
         void Update()
         {
-            if (playerHealth.IsDead)
+            if (stats.IsDead)
             {
                 if (Time.time >= respawnAt) Restart();
                 return;
@@ -52,131 +54,151 @@ namespace Zaron
                 waveRunning = false;
                 nextWaveAt = Time.time + timeBetweenWaves;
             }
-            if (!waveRunning && Time.time >= nextWaveAt)
-            {
-                Wave++;
-                waveRunning = true;
-                int count = Mathf.Min(Wave, maxEnemies);
-                for (int i = 0; i < count; i++) CreateEnemy(i, count);
-            }
+            if (!waveRunning && Time.time >= nextWaveAt) StartWave();
         }
 
+        void StartWave()
+        {
+            Wave++;
+            waveRunning = true;
+            bool bossWave = Wave % BossEvery == 0;
+
+            int hollows = bossWave ? 5 : Mathf.Min(4 + Wave, 14);
+            int penitents = bossWave ? 0 : Mathf.Min(Wave / 2, 3);
+            int total = hollows + penitents;
+            for (int i = 0; i < total; i++)
+            {
+                Spawn(i < penitents ? EnemyKind.Penitent : EnemyKind.Hollow, 360f / total * i);
+            }
+            if (bossWave)
+            {
+                Boss = Spawn(EnemyKind.Vharok, 0f);
+                view.Shake(0.6f);
+                hud.Announce(EnemyKind.Vharok.Name, new Color(0.65f, 0.85f, 1f));
+            }
+            else hud.Announce("HORDA " + Wave, new Color(0.85f, 0.2f, 0.15f));
+        }
+
+        /// <summary>O jogador volta mantendo nível e itens, e refaz a horda em que caiu.</summary>
         void Restart()
         {
             for (int i = EnemyAI.Alive.Count - 1; i >= 0; i--) Destroy(EnemyAI.Alive[i].gameObject);
-            Wave = 0;
-            Kills = 0;
+            Boss = null;
+            Wave = Mathf.Max(0, Wave - 1);
             waveRunning = false;
-            nextWaveAt = Time.time + 1.5f;
+            nextWaveAt = Time.time + 2f;
             player.Respawn(Vector3.zero);
         }
 
-        void BuildWorld()
-        {
-            Transform world = new GameObject("Arena").transform;
-            Color stone = new Color(0.16f, 0.15f, 0.18f);
-            Color wall = new Color(0.10f, 0.09f, 0.12f);
-            float size = ArenaHalfSize * 2f;
-
-            Shapes.Create(PrimitiveType.Cube, "Chão", world, new Vector3(0f, -0.5f, 0f), new Vector3(size, 1f, size), stone, true);
-            for (int i = 0; i < 4; i++)
-            {
-                Quaternion turn = Quaternion.Euler(0f, i * 90f, 0f);
-                GameObject side = Shapes.Create(PrimitiveType.Cube, "Muro", world,
-                    turn * new Vector3(0f, 2f, ArenaHalfSize), new Vector3(size, 4f, 1f), wall, true);
-                side.transform.localRotation = turn;
-
-                Vector3 corner = turn * new Vector3(9f, 0f, 9f);
-                Shapes.Create(PrimitiveType.Cylinder, "Pilar", world, corner + Vector3.up * 2f, new Vector3(1.6f, 2f, 1.6f), wall, true);
-
-                GameObject torch = new GameObject("Tocha");
-                torch.transform.SetParent(world, false);
-                torch.transform.localPosition = turn * new Vector3(0f, 3f, ArenaHalfSize - 2f);
-                Light fire = torch.AddComponent<Light>();
-                fire.type = LightType.Point;
-                fire.color = new Color(1f, 0.45f, 0.15f);
-                fire.range = 14f;
-                fire.intensity = 2.5f;
-            }
-
-            GameObject moon = new GameObject("Lua");
-            moon.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
-            Light moonLight = moon.AddComponent<Light>();
-            moonLight.type = LightType.Directional;
-            moonLight.color = new Color(0.60f, 0.68f, 0.90f);
-            moonLight.intensity = 0.9f;
-            moonLight.shadows = LightShadows.Hard;
-
-            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.22f, 0.20f, 0.28f);
-        }
-
-        ThirdPersonCamera CreateCamera()
+        IsoCamera CreateCamera()
         {
             GameObject item = new GameObject("Câmera");
             item.tag = "MainCamera";
             Camera lens = item.AddComponent<Camera>();
             lens.clearFlags = CameraClearFlags.SolidColor;
-            lens.backgroundColor = new Color(0.03f, 0.02f, 0.05f);
-            lens.fieldOfView = 55f;
+            lens.backgroundColor = new Color(0.012f, 0.010f, 0.018f);
+            lens.fieldOfView = 40f;
             item.AddComponent<AudioListener>();
-            return item.AddComponent<ThirdPersonCamera>();
+            return item.AddComponent<IsoCamera>();
         }
 
-        void CreatePlayer(GameInput input, ThirdPersonCamera view)
+        void CreatePlayer(GameInput input)
         {
-            GameObject root = CreateCharacter("Jogador", Vector3.zero, 100);
-            Shapes.Create(PrimitiveType.Capsule, "Corpo", root.transform, Vector3.up, new Vector3(0.8f, 1f, 0.8f), new Color(0.35f, 0.42f, 0.55f), false);
-            Shapes.Create(PrimitiveType.Cube, "Rosto", root.transform, new Vector3(0f, 1.55f, 0.32f), new Vector3(0.4f, 0.15f, 0.2f), new Color(0.9f, 0.75f, 0.35f), false);
+            GameObject root = CreateBody("Jogador", Vector3.zero, 1f);
+            Transform weapon;
+            Transform figure = Figures.Hero(root.transform, out weapon);
+            RuinedCathedral.AddFire(new Vector3(0f, 3.6f, 0f), root.transform, 12f, 1.9f);
 
-            Transform weapon = new GameObject("Arma").transform;
-            weapon.SetParent(root.transform, false);
-            weapon.localPosition = Vector3.up;
-            Shapes.Create(PrimitiveType.Cube, "Lâmina", weapon, new Vector3(0.5f, 0f, 0.9f), new Vector3(0.1f, 0.18f, 1.4f), new Color(0.75f, 0.78f, 0.85f), false);
-
-            playerHealth = root.GetComponent<Health>();
-            playerHealth.Died += OnPlayerDied;
+            stats = root.AddComponent<PlayerStats>();
+            stats.Health.Died += OnPlayerDied;
+            stats.Health.Damaged += OnPlayerDamaged;
             player = root.AddComponent<PlayerController>();
-            player.Setup(input, view, weapon);
-            view.Setup(root.transform, input);
+            player.Setup(input, view, figure, weapon);
+            view.Setup(root.transform);
         }
 
-        void CreateEnemy(int index, int count)
+        EnemyAI Spawn(EnemyKind kind, float angle)
         {
-            float angle = (360f / count * index + Random.Range(-20f, 20f)) * Mathf.Deg2Rad;
-            Vector3 position = new Vector3(Mathf.Sin(angle), 0f, Mathf.Cos(angle)) * 13.5f;
+            // Sai do chão em volta do jogador, sem passar das paredes.
+            Vector3 offset = Quaternion.Euler(0f, angle + Random.Range(-15f, 15f), 0f) * Vector3.forward * Random.Range(8f, 11f);
+            float limit = RuinedCathedral.HalfSize - 3f;
+            Vector3 position = player.transform.position + offset;
+            position.x = Mathf.Clamp(position.x, -limit, limit);
+            position.z = Mathf.Clamp(position.z, -limit, limit - 2f);
+            position.y = 0f;
 
-            GameObject root = CreateCharacter("Caído", position, 75);
-            GameObject skin = Shapes.Create(PrimitiveType.Capsule, "Corpo", root.transform, Vector3.up, new Vector3(0.9f, 1f, 0.9f), Color.red, false);
-            Shapes.Create(PrimitiveType.Cube, "Olhos", root.transform, new Vector3(0f, 1.55f, 0.38f), new Vector3(0.45f, 0.1f, 0.15f), new Color(1f, 0.8f, 0.1f), false);
+            float growth = Wave - 1;
+            GameObject root = CreateBody(kind.Name, position, kind.Scale);
+            Renderer skin;
+            Transform figure = Figures.Enemy(kind, root.transform, out skin);
+            root.AddComponent<Health>().Setup(Mathf.RoundToInt(kind.Health * (1f + 0.30f * growth)));
 
-            Transform bar = new GameObject("Barra de vida").transform;
-            bar.SetParent(root.transform, false);
-            bar.localPosition = Vector3.up * 2.5f;
-            bar.localScale = new Vector3(1.2f, 0.14f, 0.05f);
-            Shapes.Create(PrimitiveType.Cube, "Fundo", bar, Vector3.zero, Vector3.one, Color.black, false);
-            GameObject fill = Shapes.Create(PrimitiveType.Cube, "Vida", bar, new Vector3(0f, 0f, -0.1f), Vector3.one, new Color(0.8f, 0.1f, 0.1f), false);
-
-            root.GetComponent<Health>().Died += OnEnemyDied;
-            root.AddComponent<EnemyAI>().Setup(playerHealth, skin.GetComponent<Renderer>(), bar, fill.transform);
+            EnemyAI enemy = root.AddComponent<EnemyAI>();
+            enemy.Setup(kind, Mathf.RoundToInt(kind.Damage * (1f + 0.20f * growth)), stats.Health, figure, skin);
+            enemy.Hit += OnEnemyHit;
+            enemy.Killed += OnEnemyKilled;
+            enemy.Slammed += OnSlam;
+            return enemy;
         }
 
-        static GameObject CreateCharacter(string name, Vector3 position, int maxHealth)
+        static GameObject CreateBody(string name, Vector3 position, float scale)
         {
             GameObject root = new GameObject(name);
             root.layer = IgnoreRaycastLayer;
             root.transform.position = position;
+            root.transform.localScale = Vector3.one * scale;
             CharacterController body = root.AddComponent<CharacterController>();
             body.height = 2f;
             body.radius = 0.4f;
             body.center = Vector3.up;
-            root.AddComponent<Health>().Setup(maxHealth);
             return root;
         }
 
-        void OnEnemyDied()
+        void OnEnemyHit(EnemyAI enemy, int amount, bool critical)
+        {
+            Vector3 position = enemy.transform.position + Vector3.up * (2f * enemy.Kind.Scale);
+            if (critical) hud.Float(amount + "!", position, new Color(1f, 0.75f, 0.2f), 58);
+            else hud.Float(amount.ToString(), position, new Color(0.95f, 0.92f, 0.88f), 36);
+        }
+
+        void OnEnemyKilled(EnemyAI enemy)
         {
             Kills++;
+            EnemyKind kind = enemy.Kind;
+            stats.AddXp(Mathf.RoundToInt(kind.Xp * (1f + 0.12f * (Wave - 1))));
+
+            Vector3 position = enemy.transform.position;
+            if (Random.value < 0.6f || kind.SlamRadius > 0f) LootDrop.DropGold(position + Scatter(), Random.Range(3, 8) + kind.Xp / 4 + Wave, stats);
+            if (Random.value < (kind.SlamRadius > 0f ? 0.35f : 0.08f)) LootDrop.DropPotion(position + Scatter(), stats);
+            int items = kind.Boss ? 4 : 1;
+            for (int i = 0; i < items; i++)
+            {
+                if (Random.value < kind.ItemChance) LootDrop.DropItem(position + Scatter(), Item.Roll(stats.Level, kind.Luck), stats);
+            }
+
+            if (kind.Boss)
+            {
+                Boss = null;
+                view.Shake(0.9f);
+                hud.Announce("O SINO SE CALOU", new Color(1f, 0.8f, 0.35f));
+            }
+        }
+
+        static Vector3 Scatter()
+        {
+            return new Vector3(Random.Range(-1.3f, 1.3f), 0f, Random.Range(-1.3f, 1.3f));
+        }
+
+        void OnSlam()
+        {
+            view.Shake(0.35f);
+        }
+
+        void OnPlayerDamaged(int amount)
+        {
+            view.Shake(0.3f);
+            hud.HurtFlash();
+            hud.Float("-" + amount, player.transform.position + Vector3.up * 2.2f, new Color(1f, 0.2f, 0.15f), 40);
         }
 
         void OnPlayerDied()

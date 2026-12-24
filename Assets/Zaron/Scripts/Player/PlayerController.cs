@@ -3,50 +3,67 @@ using UnityEngine;
 
 namespace Zaron
 {
-    [RequireComponent(typeof(CharacterController), typeof(Health))]
+    [RequireComponent(typeof(CharacterController), typeof(PlayerStats))]
     public class PlayerController : MonoBehaviour
     {
+        enum Action { None, Attack, Skill, Dodge }
+
         [Header("Movimento")]
-        public float speed = 5.5f;
-        public float turnSpeed = 720f;
+        public float speed = 6f;
+        public float turnSpeed = 900f;
 
         [Header("Ataque")]
-        public int damage = 25;
-        public float attackRange = 2.4f;
-        public float attackArc = 130f;
-        public float attackDuration = 0.45f;
-        public float hitMoment = 0.18f;
-        [Tooltip("Vira sozinho para o inimigo mais próximo dentro desta distância.")]
+        public float attackRange = 2.3f;
+        public float attackArc = 140f;
+        public float attackDuration = 0.42f;
+        public float hitMoment = 0.16f;
         public float aimAssistRange = 4f;
+        public float criticalChance = 0.12f;
+        public float furyPerHit = 9f;
+
+        [Header("Ciclone de Cinzas")]
+        public float skillCost = 40f;
+        public float skillRange = 3.4f;
+        public float skillDuration = 0.75f;
+        public int skillHits = 3;
 
         [Header("Esquiva")]
-        public float dodgeSpeed = 13f;
+        public float dodgeSpeed = 14f;
         public float dodgeDuration = 0.28f;
         public float dodgeCooldown = 0.9f;
 
         CharacterController body;
+        PlayerStats stats;
         Health health;
         GameInput input;
-        ThirdPersonCamera view;
+        IsoCamera view;
         Transform weapon;
+        Transform figure;
+        GameObject skillRing;
 
-        float attackTime = -1f; // negativo = não está atacando
-        bool hitDone;
-        float dodgeTime = -1f;
+        Action action;
+        float actionTime;
+        int hitsDone;
         float nextDodge;
         Vector3 dodgeDirection;
-        float fallSpeed;
+        EnemyAI pointerTarget;
+        bool pointerWasHeld;
 
-        public void Setup(GameInput gameInput, ThirdPersonCamera gameCamera, Transform weaponPivot)
+        public void Setup(GameInput gameInput, IsoCamera gameCamera, Transform visual, Transform weaponPivot)
         {
             input = gameInput;
             view = gameCamera;
+            figure = visual;
             weapon = weaponPivot;
+            skillRing = Shapes.CreateGlow(PrimitiveType.Cylinder, "Ciclone", transform, Vector3.up * 0.06f,
+                new Vector3(skillRange * 2f, 0.01f, skillRange * 2f), new Color(1f, 0.42f, 0.1f, 0.28f));
+            skillRing.SetActive(false);
         }
 
         void Awake()
         {
             body = GetComponent<CharacterController>();
+            stats = GetComponent<PlayerStats>();
             health = GetComponent<Health>();
         }
 
@@ -54,102 +71,169 @@ namespace Zaron
         {
             if (input == null || health.IsDead) return;
 
-            Vector3 direction = Quaternion.Euler(0f, view.Yaw, 0f) * new Vector3(input.Move.x, 0f, input.Move.y);
+            Vector3 direction = view.Flatten(input.Move);
+            bool wantsAttack = input.AttackHeld;
+            ReadPointer(ref direction, ref wantsAttack);
 
-            if (input.DodgePressed && dodgeTime < 0f && Time.time >= nextDodge) StartDodge(direction);
-            if (input.AttackHeld && attackTime < 0f && dodgeTime < 0f) StartAttack();
+            if (input.PotionPressed) stats.DrinkPotion();
+            if (input.DodgePressed && action != Action.Dodge && Time.time >= nextDodge) StartDodge(direction);
+            else if (input.SkillPressed && (action == Action.None || action == Action.Attack) && stats.SpendFury(skillCost)) Begin(Action.Skill);
+            else if (wantsAttack && action == Action.None) StartAttack();
 
-            Vector3 velocity;
-            if (dodgeTime >= 0f)
+            Vector3 velocity = Vector3.zero;
+            actionTime += Time.deltaTime;
+            switch (action)
             {
-                velocity = dodgeDirection * dodgeSpeed;
-                dodgeTime += Time.deltaTime;
-                if (dodgeTime >= dodgeDuration)
-                {
-                    dodgeTime = -1f;
-                    health.Invulnerable = false;
-                }
+                case Action.None:
+                    velocity = direction * speed;
+                    Face(direction);
+                    break;
+                case Action.Attack:
+                    velocity = direction * (speed * 0.2f);
+                    UpdateAttack();
+                    break;
+                case Action.Skill:
+                    velocity = direction * (speed * 0.8f);
+                    UpdateSkill();
+                    break;
+                case Action.Dodge:
+                    velocity = dodgeDirection * dodgeSpeed;
+                    if (actionTime >= dodgeDuration) End();
+                    break;
             }
-            else if (attackTime >= 0f)
+            body.Move((velocity + Vector3.down * 8f) * Time.deltaTime);
+        }
+
+        /// <summary>Mouse: anda até o cursor ou persegue e ataca o inimigo apontado.</summary>
+        void ReadPointer(ref Vector3 direction, ref bool wantsAttack)
+        {
+            bool pressedNow = input.PointerHeld && !pointerWasHeld;
+            pointerWasHeld = input.PointerHeld;
+            if (!input.PointerHeld)
             {
-                velocity = direction * (speed * 0.25f);
-                UpdateAttack();
-            }
-            else
-            {
-                velocity = direction * speed;
-                if (direction.sqrMagnitude > 0.01f)
-                {
-                    transform.rotation = Quaternion.RotateTowards(transform.rotation,
-                        Quaternion.LookRotation(direction), turnSpeed * Time.deltaTime);
-                }
+                pointerTarget = null;
+                return;
             }
 
-            fallSpeed = body.isGrounded ? -2f : fallSpeed - 20f * Time.deltaTime;
-            velocity.y = fallSpeed;
-            body.Move(velocity * Time.deltaTime);
+            Vector3 point;
+            if (!view.GroundPoint(input.PointerPosition, out point)) return;
+            if (pressedNow || pointerTarget == null || pointerTarget.IsDead) pointerTarget = Nearest(point, 1.3f);
+            if (direction.sqrMagnitude > 0.01f) return; // o teclado tem prioridade
+
+            if (pointerTarget != null)
+            {
+                Vector3 toTarget = FlatOffset(pointerTarget);
+                if (toTarget.magnitude <= attackRange * 0.8f + pointerTarget.Radius) wantsAttack = true;
+                else direction = toTarget.normalized;
+                return;
+            }
+            Vector3 toPoint = point - transform.position;
+            toPoint.y = 0f;
+            if (toPoint.magnitude > 0.35f) direction = toPoint.normalized;
+        }
+
+        void Begin(Action next)
+        {
+            End();
+            action = next;
+            actionTime = 0f;
+            hitsDone = 0;
+            skillRing.SetActive(next == Action.Skill);
+        }
+
+        void End()
+        {
+            if (action == Action.Dodge) health.Invulnerable = false;
+            action = Action.None;
+            weapon.localRotation = Quaternion.Euler(20f, 25f, 0f);
+            figure.localRotation = Quaternion.identity;
+            skillRing.SetActive(false);
         }
 
         void StartDodge(Vector3 direction)
         {
-            CancelAttack();
+            Begin(Action.Dodge);
             dodgeDirection = direction.sqrMagnitude > 0.01f ? direction.normalized : transform.forward;
             transform.rotation = Quaternion.LookRotation(dodgeDirection);
-            dodgeTime = 0f;
+            figure.localRotation = Quaternion.Euler(25f, 0f, 0f);
             nextDodge = Time.time + dodgeCooldown;
             health.Invulnerable = true;
         }
 
         void StartAttack()
         {
-            attackTime = 0f;
-            hitDone = false;
-
-            EnemyAI target = null;
-            float best = aimAssistRange;
-            foreach (EnemyAI enemy in EnemyAI.Alive)
-            {
-                float distance = FlatOffset(enemy).magnitude;
-                if (distance < best)
-                {
-                    best = distance;
-                    target = enemy;
-                }
-            }
-            if (target != null && best > 0.01f)
-            {
-                transform.rotation = Quaternion.LookRotation(FlatOffset(target));
-            }
+            Begin(Action.Attack);
+            EnemyAI target = pointerTarget != null ? pointerTarget : Nearest(transform.position, aimAssistRange);
+            if (target == null) return;
+            Vector3 offset = FlatOffset(target);
+            if (offset.sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(offset);
         }
 
         void UpdateAttack()
         {
-            attackTime += Time.deltaTime;
-            if (!hitDone && attackTime >= hitMoment)
+            if (hitsDone == 0 && actionTime >= hitMoment)
             {
-                hitDone = true;
-                HitEnemies();
+                hitsDone = 1;
+                int hits = HitEnemies(attackRange, attackArc, 1f);
+                if (hits > 0) stats.AddFury(furyPerHit);
             }
-            weapon.localRotation = Quaternion.Euler(0f, Mathf.Lerp(80f, -100f, attackTime / attackDuration), 0f);
-            if (attackTime >= attackDuration) CancelAttack();
+            weapon.localRotation = Quaternion.Euler(0f, Mathf.Lerp(95f, -110f, actionTime / (attackDuration * 0.7f)), 0f);
+            if (actionTime >= attackDuration) End();
         }
 
-        void CancelAttack()
+        void UpdateSkill()
         {
-            attackTime = -1f;
+            float step = skillDuration / skillHits;
+            if (hitsDone < skillHits && actionTime >= step * (hitsDone + 0.5f))
+            {
+                hitsDone++;
+                HitEnemies(skillRange, 360f, 0.8f);
+            }
             weapon.localRotation = Quaternion.identity;
+            figure.localRotation = Quaternion.Euler(0f, actionTime * -1300f, 0f);
+            if (actionTime >= skillDuration) End();
         }
 
-        void HitEnemies()
+        int HitEnemies(float range, float arc, float power)
         {
+            int hits = 0;
             // Cópia da lista: um inimigo que morre sai de Alive durante o laço.
             foreach (EnemyAI enemy in new List<EnemyAI>(EnemyAI.Alive))
             {
                 Vector3 offset = FlatOffset(enemy);
-                if (offset.magnitude > attackRange) continue;
-                if (Vector3.Angle(transform.forward, offset) > attackArc * 0.5f) continue;
-                enemy.TakeHit(damage, offset.normalized);
+                if (offset.magnitude > range + enemy.Radius) continue;
+                if (Vector3.Angle(transform.forward, offset) > arc * 0.5f) continue;
+
+                bool critical = Random.value < criticalChance;
+                float amount = stats.Damage * power * Random.Range(0.85f, 1.15f) * (critical ? 2f : 1f);
+                enemy.TakeHit(Mathf.Max(1, Mathf.RoundToInt(amount)), critical, offset.normalized);
+                hits++;
+                if (critical) view.Shake(0.25f);
             }
+            if (hits > 0) view.Shake(0.1f);
+            return hits;
+        }
+
+        EnemyAI Nearest(Vector3 point, float maxDistance)
+        {
+            EnemyAI best = null;
+            foreach (EnemyAI enemy in EnemyAI.Alive)
+            {
+                Vector3 offset = enemy.transform.position - point;
+                offset.y = 0f;
+                float distance = offset.magnitude - enemy.Radius;
+                if (distance >= maxDistance) continue;
+                maxDistance = distance;
+                best = enemy;
+            }
+            return best;
+        }
+
+        void Face(Vector3 direction)
+        {
+            if (direction.sqrMagnitude < 0.01f) return;
+            transform.rotation = Quaternion.RotateTowards(transform.rotation,
+                Quaternion.LookRotation(direction), turnSpeed * Time.deltaTime);
         }
 
         Vector3 FlatOffset(EnemyAI enemy)
@@ -164,10 +248,9 @@ namespace Zaron
             body.enabled = false; // o CharacterController ignora teleporte se estiver ligado
             transform.SetPositionAndRotation(position, Quaternion.identity);
             body.enabled = true;
-            dodgeTime = -1f;
-            fallSpeed = 0f;
-            CancelAttack();
-            health.Refill();
+            pointerTarget = null;
+            End();
+            stats.OnRespawn();
         }
     }
 }

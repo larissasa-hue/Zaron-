@@ -5,9 +5,12 @@ using UnityEngine.InputSystem;
 
 namespace Zaron
 {
+    public enum TouchButton { Attack, Skill, Dodge, Potion }
+
     /// <summary>
     /// Único lugar do jogo que lê toque, teclado e mouse.
-    /// Lado esquerdo da tela: joystick. Lado direito: botões e giro da câmera.
+    /// Celular: joystick no lado esquerdo e botões no direito.
+    /// PC: segurar o botão esquerdo anda até o cursor ou ataca o inimigo apontado.
     /// </summary>
     [DefaultExecutionOrder(-100)]
     public class GameInput : MonoBehaviour
@@ -15,81 +18,80 @@ namespace Zaron
         const int NoFinger = int.MinValue;
 
         public Vector2 Move { get; private set; }
-        /// <summary>Giro da câmera neste quadro, em graus.</summary>
-        public Vector2 Look { get; private set; }
         public bool AttackHeld { get; private set; }
+        public bool SkillPressed { get; private set; }
         public bool DodgePressed { get; private set; }
+        public bool PotionPressed { get; private set; }
+        public bool PointerHeld { get; private set; }
+        public Vector2 PointerPosition { get; private set; }
 
+        /// <summary>Mostra os botões de toque só para quem usa toque.</summary>
+        public bool UsingTouch { get; private set; }
         public bool StickActive { get { return stickFinger != NoFinger; } }
         public Vector2 StickOrigin { get; private set; }
         public Vector2 StickKnob { get; private set; }
 
         // Medidas em pixels, proporcionais à altura da tela.
         public static float StickRadius { get { return Screen.height * 0.13f; } }
-        public static float AttackRadius { get { return Screen.height * 0.12f; } }
-        public static float DodgeRadius { get { return Screen.height * 0.08f; } }
-        public static Vector2 AttackCenter
+
+        public static float ButtonRadius(TouchButton button)
         {
-            get { return new Vector2(Screen.safeArea.xMax - Screen.height * 0.20f, Screen.height * 0.22f); }
+            return Screen.height * (button == TouchButton.Attack ? 0.12f : 0.08f);
         }
-        public static Vector2 DodgeCenter
+
+        public static Vector2 ButtonCenter(TouchButton button)
         {
-            get { return new Vector2(Screen.safeArea.xMax - Screen.height * 0.44f, Screen.height * 0.14f); }
+            float x, y;
+            switch (button)
+            {
+                case TouchButton.Skill: x = 0.46f; y = 0.13f; break;
+                case TouchButton.Dodge: x = 0.41f; y = 0.36f; break;
+                case TouchButton.Potion: x = 0.18f; y = 0.47f; break;
+                default: x = 0.20f; y = 0.20f; break;
+            }
+            return new Vector2(Screen.safeArea.xMax - Screen.height * x, Screen.height * y);
         }
 
         int stickFinger = NoFinger;
-        int lookFinger = NoFinger;
         int attackFinger = NoFinger;
-        Vector2 touchLook;
-        bool stickSeen, lookSeen, attackSeen;
+        bool stickSeen, attackSeen;
+
+        void Awake()
+        {
+            UsingTouch = Application.isMobilePlatform;
+        }
 
         void Update()
         {
-            stickSeen = lookSeen = attackSeen = false;
-            touchLook = Vector2.zero;
-            DodgePressed = false;
+            stickSeen = attackSeen = false;
+            SkillPressed = DodgePressed = PotionPressed = false;
 
             ReadTouches();
-
             if (!stickSeen) stickFinger = NoFinger;
-            if (!lookSeen) lookFinger = NoFinger;
             if (!attackSeen) attackFinger = NoFinger;
 
             Vector2 stick = StickActive ? (StickKnob - StickOrigin) / StickRadius : Vector2.zero;
             if (stick.magnitude < 0.12f) stick = Vector2.zero;
 
-            Vector2 keys, mouseDelta;
-            bool attackKey, dodgeKey;
-            ReadDesktop(out keys, out mouseDelta, out attackKey, out dodgeKey);
-
+            AttackHeld = attackFinger != NoFinger;
+            PointerHeld = false;
+            Vector2 keys = ReadDesktop();
             Move = Vector2.ClampMagnitude(stick + keys, 1f);
-            // Meia volta ao arrastar o dedo por uma altura de tela.
-            Look = touchLook * (180f / Mathf.Max(1, Screen.height)) + mouseDelta * 0.15f;
-            AttackHeld = attackFinger != NoFinger || attackKey;
-            DodgePressed |= dodgeKey;
         }
 
-        void HandleTouch(int id, Vector2 position, Vector2 delta, bool began)
+        void HandleTouch(int id, Vector2 position, bool began)
         {
+            UsingTouch = true;
             if (began)
             {
-                if (Vector2.Distance(position, AttackCenter) <= AttackRadius)
-                {
-                    attackFinger = id;
-                }
-                else if (Vector2.Distance(position, DodgeCenter) <= DodgeRadius)
-                {
-                    DodgePressed = true;
-                    return;
-                }
+                if (Inside(TouchButton.Attack, position)) attackFinger = id;
+                else if (Inside(TouchButton.Skill, position)) SkillPressed = true;
+                else if (Inside(TouchButton.Dodge, position)) DodgePressed = true;
+                else if (Inside(TouchButton.Potion, position)) PotionPressed = true;
                 else if (position.x < Screen.width * 0.45f && stickFinger == NoFinger)
                 {
                     stickFinger = id;
                     StickOrigin = position;
-                }
-                else if (position.x >= Screen.width * 0.45f && lookFinger == NoFinger)
-                {
-                    lookFinger = id;
                 }
             }
 
@@ -98,15 +100,15 @@ namespace Zaron
                 stickSeen = true;
                 StickKnob = StickOrigin + Vector2.ClampMagnitude(position - StickOrigin, StickRadius);
             }
-            else if (id == lookFinger)
-            {
-                lookSeen = true;
-                if (!began) touchLook += delta;
-            }
             else if (id == attackFinger)
             {
                 attackSeen = true;
             }
+        }
+
+        static bool Inside(TouchButton button, Vector2 position)
+        {
+            return Vector2.Distance(position, ButtonCenter(button)) <= ButtonRadius(button);
         }
 
 #if ZARON_INPUT_SYSTEM && ENABLE_INPUT_SYSTEM
@@ -119,16 +121,13 @@ namespace Zaron
                 var touch = screen.touches[i];
                 bool began = touch.press.wasPressedThisFrame;
                 if (!touch.press.isPressed && !began) continue;
-                HandleTouch(touch.touchId.ReadValue(), touch.position.ReadValue(), touch.delta.ReadValue(), began);
+                HandleTouch(touch.touchId.ReadValue(), touch.position.ReadValue(), began);
             }
         }
 
-        static void ReadDesktop(out Vector2 keys, out Vector2 mouseDelta, out bool attack, out bool dodge)
+        Vector2 ReadDesktop()
         {
-            keys = Vector2.zero;
-            mouseDelta = Vector2.zero;
-            attack = dodge = false;
-
+            Vector2 keys = Vector2.zero;
             Keyboard k = Keyboard.current;
             if (k != null)
             {
@@ -136,55 +135,56 @@ namespace Zaron
                 if (k.sKey.isPressed || k.downArrowKey.isPressed) keys.y -= 1f;
                 if (k.dKey.isPressed || k.rightArrowKey.isPressed) keys.x += 1f;
                 if (k.aKey.isPressed || k.leftArrowKey.isPressed) keys.x -= 1f;
-                attack = k.jKey.isPressed;
-                dodge = k.spaceKey.wasPressedThisFrame;
+                AttackHeld |= k.jKey.isPressed;
+                DodgePressed |= k.spaceKey.wasPressedThisFrame;
+                SkillPressed |= k.eKey.wasPressedThisFrame;
+                PotionPressed |= k.qKey.wasPressedThisFrame;
             }
 
             Mouse m = Mouse.current;
-            if (m != null)
+            if (m != null && !UsingTouch)
             {
-                attack |= m.leftButton.isPressed;
-                if (m.rightButton.isPressed) mouseDelta = m.delta.ReadValue();
+                PointerHeld = m.leftButton.isPressed;
+                PointerPosition = m.position.ReadValue();
+                SkillPressed |= m.rightButton.wasPressedThisFrame;
             }
+            return keys;
         }
 #elif ENABLE_LEGACY_INPUT_MANAGER
-        Vector3 lastMouse;
-
         void ReadTouches()
         {
             for (int i = 0; i < Input.touchCount; i++)
             {
                 Touch touch = Input.GetTouch(i);
                 if (touch.phase == TouchPhase.Ended || touch.phase == TouchPhase.Canceled) continue;
-                HandleTouch(touch.fingerId, touch.position, touch.deltaPosition, touch.phase == TouchPhase.Began);
+                HandleTouch(touch.fingerId, touch.position, touch.phase == TouchPhase.Began);
             }
         }
 
-        void ReadDesktop(out Vector2 keys, out Vector2 mouseDelta, out bool attack, out bool dodge)
+        Vector2 ReadDesktop()
         {
-            keys = Vector2.zero;
-            mouseDelta = Vector2.zero;
+            Vector2 keys = Vector2.zero;
             if (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow)) keys.y += 1f;
             if (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow)) keys.y -= 1f;
             if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow)) keys.x += 1f;
             if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow)) keys.x -= 1f;
-            dodge = Input.GetKeyDown(KeyCode.Space);
-            // No celular o toque também simula o mouse; ignora para não atacar sozinho.
-            bool useMouse = Input.touchCount == 0;
-            attack = Input.GetKey(KeyCode.J) || (useMouse && Input.GetMouseButton(0));
-            Vector3 mouse = Input.mousePosition;
-            if (useMouse && Input.GetMouseButton(1)) mouseDelta = mouse - lastMouse;
-            lastMouse = mouse;
+            AttackHeld |= Input.GetKey(KeyCode.J);
+            DodgePressed |= Input.GetKeyDown(KeyCode.Space);
+            SkillPressed |= Input.GetKeyDown(KeyCode.E);
+            PotionPressed |= Input.GetKeyDown(KeyCode.Q);
+
+            // No celular o toque também simula o mouse; por isso só vale sem toque.
+            if (!UsingTouch)
+            {
+                PointerHeld = Input.GetMouseButton(0);
+                PointerPosition = Input.mousePosition;
+                SkillPressed |= Input.GetMouseButtonDown(1);
+            }
+            return keys;
         }
 #else
         void ReadTouches() { }
-
-        static void ReadDesktop(out Vector2 keys, out Vector2 mouseDelta, out bool attack, out bool dodge)
-        {
-            keys = Vector2.zero;
-            mouseDelta = Vector2.zero;
-            attack = dodge = false;
-        }
+        Vector2 ReadDesktop() { return Vector2.zero; }
 #endif
     }
 }

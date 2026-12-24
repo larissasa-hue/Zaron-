@@ -14,7 +14,7 @@ namespace Zaron
         /// <summary>Verdadeiro durante a esquiva.</summary>
         public bool Invulnerable { get; set; }
 
-        public event Action Damaged;
+        public event Action<int> Damaged;
         public event Action Died;
 
         void Awake()
@@ -28,10 +28,23 @@ namespace Zaron
             Refill();
         }
 
+        /// <summary>Muda a vida máxima e ganha junto a diferença, sem curar o resto.</summary>
+        public void ChangeMax(int maxHealth)
+        {
+            int gain = maxHealth - max;
+            max = Mathf.Max(1, maxHealth);
+            if (!IsDead) Current = Mathf.Clamp(Current + Mathf.Max(0, gain), 1, max);
+        }
+
         public void Refill()
         {
             Current = max;
             Invulnerable = false;
+        }
+
+        public void Heal(int amount)
+        {
+            if (!IsDead) Current = Mathf.Min(max, Current + Mathf.Max(0, amount));
         }
 
         /// <summary>Devolve true se o golpe realmente causou dano.</summary>
@@ -39,7 +52,7 @@ namespace Zaron
         {
             if (IsDead || Invulnerable || amount <= 0) return false;
             Current = Mathf.Max(0, Current - amount);
-            if (Damaged != null) Damaged();
+            if (Damaged != null) Damaged(amount);
             if (IsDead && Died != null) Died();
             return true;
         }

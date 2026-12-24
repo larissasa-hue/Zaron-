@@ -1,30 +1,50 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace Zaron
 {
-    /// <summary>Barra de vida, textos e controles de toque, criados por código.</summary>
+    /// <summary>Globos de vida e Fúria, chefe, números de dano, avisos e botões de toque.</summary>
     public class Hud : MonoBehaviour
     {
         const float ReferenceHeight = 1080f;
+        const float FloatTime = 0.8f;
+        const float AnnounceTime = 2.2f;
+        const float LootTime = 4f;
+
+        class Floater
+        {
+            public Text Text;
+            public Vector3 World;
+            public Color Color;
+            public float Age = FloatTime;
+        }
+
+        static readonly Color Parchment = new Color(0.90f, 0.84f, 0.72f);
+        static readonly Color Iron = new Color(0.10f, 0.09f, 0.10f, 0.95f);
 
         GameInput input;
-        Health player;
+        PlayerStats player;
         ArenaGame game;
+        Camera lens;
         Sprite circle;
         Font font;
 
-        RectTransform healthFill;
-        Text info;
-        Text message;
-        RectTransform stickBase, stickKnob, attackButton, dodgeButton;
+        Image healthGlobe, furyGlobe, hurt;
+        Text healthText, furyText, info, gear, announce, loot, death, bossName, potionLabel, keys;
+        RectTransform xpFill, bossBar, bossFill, stickBase, stickKnob;
+        readonly RectTransform[] buttons = new RectTransform[4];
+        readonly List<Floater> floaters = new List<Floater>();
+        int nextFloater;
+        float announceAge = AnnounceTime, lootAge = LootTime, hurtAmount;
 
-        public void Setup(GameInput gameInput, Health playerHealth, ArenaGame arena)
+        public void Setup(GameInput gameInput, PlayerStats stats, ArenaGame arena, Camera gameCamera)
         {
             input = gameInput;
-            player = playerHealth;
+            player = stats;
             game = arena;
-            circle = CreateCircle(128);
+            lens = gameCamera;
+            circle = CreateSprite(false);
             font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
             Canvas canvas = gameObject.AddComponent<Canvas>();
@@ -34,48 +54,156 @@ namespace Zaron
             scaler.referenceResolution = new Vector2(1920f, ReferenceHeight);
             scaler.matchWidthOrHeight = 1f; // escala pela altura, igual ao GameInput
 
-            RectTransform back = CreateImage("Vida", transform, new Color(0f, 0f, 0f, 0.7f), null);
-            Place(back, new Vector2(0.5f, 1f), new Vector2(0f, -50f), new Vector2(620f, 36f));
-            healthFill = CreateImage("Preenchimento", back, new Color(0.65f, 0.05f, 0.08f), null);
-            healthFill.anchorMin = Vector2.zero;
-            healthFill.offsetMin = healthFill.offsetMax = Vector2.zero;
+            // Escurece as bordas da tela e pisca em vermelho ao levar dano.
+            Sprite edges = CreateSprite(true);
+            Stretch(CreateImage("Vinheta", transform, new Color(0f, 0f, 0f, 0.85f), edges).rectTransform);
+            hurt = CreateImage("Dano", transform, Color.clear, edges);
+            Stretch(hurt.rectTransform);
 
-            info = CreateText("Info", 34, new Vector2(0.5f, 1f), new Vector2(0f, -100f));
-            message = CreateText("Mensagem", 80, new Vector2(0.5f, 0.5f), new Vector2(0f, 120f));
+            for (int i = 0; i < 24; i++)
+            {
+                Floater floater = new Floater();
+                floater.Text = CreateText("Número", transform, 36, Vector2.zero, Vector2.zero);
+                floaters.Add(floater);
+            }
 
-            stickBase = CreateImage("Joystick", transform, new Color(1f, 1f, 1f, 0.15f), circle);
-            stickKnob = CreateImage("Direcional", transform, new Color(1f, 1f, 1f, 0.45f), circle);
-            attackButton = CreateImage("Atacar", transform, new Color(0.7f, 0.08f, 0.08f, 0.55f), circle);
-            dodgeButton = CreateImage("Esquivar", transform, new Color(0.2f, 0.35f, 0.7f, 0.55f), circle);
-            Label(attackButton, "ATACAR", 34);
-            Label(dodgeButton, "ESQUIVA", 24);
+            Vector2 bottom = new Vector2(0.5f, 0f);
+            Vector2 top = new Vector2(0.5f, 1f);
+            Place(CreateImage("Base", transform, Iron, null).rectTransform, bottom, new Vector2(0f, 42f), new Vector2(360f, 64f));
+            RectTransform xpBack = CreateImage("Experiência", transform, new Color(0f, 0f, 0f, 0.8f), null).rectTransform;
+            Place(xpBack, bottom, new Vector2(0f, 82f), new Vector2(330f, 10f));
+            xpFill = CreateBarFill(xpBack, new Color(0.85f, 0.62f, 0.2f));
+            info = CreateText("Info", transform, 25, bottom, new Vector2(0f, 54f));
+            gear = CreateText("Equipamento", transform, 20, bottom, new Vector2(0f, 26f));
+            healthGlobe = CreateGlobe("Vida", -255f, new Color(0.62f, 0.03f, 0.05f), out healthText);
+            furyGlobe = CreateGlobe("Fúria", 255f, new Color(0.85f, 0.33f, 0.05f), out furyText);
+            keys = CreateText("Teclas", transform, 20, bottom, new Vector2(0f, 190f));
+
+            bossBar = CreateImage("Chefe", transform, new Color(0f, 0f, 0f, 0.8f), null).rectTransform;
+            Place(bossBar, top, new Vector2(0f, -84f), new Vector2(900f, 22f));
+            bossFill = CreateBarFill(bossBar, new Color(0.55f, 0.05f, 0.08f));
+            bossName = CreateText("Nome", bossBar, 32, new Vector2(0.5f, 1f), new Vector2(0f, 28f));
+
+            announce = CreateText("Anúncio", transform, 72, new Vector2(0.5f, 0.74f), Vector2.zero);
+            loot = CreateText("Loot", transform, 32, new Vector2(0.5f, 0.24f), Vector2.zero);
+            death = CreateText("Morte", transform, 96, new Vector2(0.5f, 0.56f), Vector2.zero);
+            death.color = new Color(0.75f, 0.08f, 0.08f);
+
+            stickBase = CreateImage("Joystick", transform, new Color(1f, 1f, 1f, 0.10f), circle).rectTransform;
+            stickKnob = CreateImage("Direcional", transform, new Color(1f, 0.9f, 0.75f, 0.35f), circle).rectTransform;
+            CreateButton(TouchButton.Attack, "ATACAR", new Color(0.45f, 0.05f, 0.06f, 0.75f), 34);
+            CreateButton(TouchButton.Skill, "CICLONE", new Color(0.55f, 0.25f, 0.05f, 0.75f), 24);
+            CreateButton(TouchButton.Dodge, "ESQUIVA", new Color(0.15f, 0.18f, 0.28f, 0.75f), 24);
+            potionLabel = CreateButton(TouchButton.Potion, "FRASCO", new Color(0.35f, 0.04f, 0.10f, 0.75f), 24);
+        }
+
+        /// <summary>Título grande no meio da tela.</summary>
+        public void Announce(string message, Color color)
+        {
+            announce.text = message;
+            announce.color = color;
+            announceAge = 0f;
+        }
+
+        public void Loot(string message, Color color)
+        {
+            loot.text = message;
+            loot.color = color;
+            lootAge = 0f;
+        }
+
+        /// <summary>Número ou texto curto que sobe a partir de um ponto do mundo.</summary>
+        public void Float(string message, Vector3 world, Color color, int size)
+        {
+            Floater floater = floaters[nextFloater];
+            nextFloater = (nextFloater + 1) % floaters.Count;
+            floater.Text.text = message;
+            floater.Text.fontSize = size;
+            floater.Color = color;
+            floater.World = world + new Vector3(Random.Range(-0.4f, 0.4f), 0f, Random.Range(-0.4f, 0.4f));
+            floater.Age = 0f;
+        }
+
+        public void HurtFlash()
+        {
+            hurtAmount = 0.8f;
         }
 
         void LateUpdate()
         {
             if (input == null) return;
+            float step = Time.deltaTime;
 
-            healthFill.anchorMax = new Vector2(player.Fraction, 1f);
-            info.text = "Onda " + game.Wave + "   |   Abates " + game.Kills;
-            message.text = player.IsDead ? "VOCÊ CAIU" : "";
+            Health health = player.Health;
+            healthGlobe.fillAmount = health.Fraction;
+            healthText.text = health.Current.ToString();
+            furyGlobe.fillAmount = player.Fury / PlayerStats.MaxFury;
+            furyText.text = Mathf.RoundToInt(player.Fury).ToString();
+            xpFill.anchorMax = new Vector2((float)player.Xp / player.XpToNext, 1f);
+            info.text = "Nível " + player.Level + "   Ouro " + player.Gold + "   Horda " + game.Wave;
+            gear.text = "Dano " + player.Damage + "   Vida " + health.Max + "   Frascos " + player.Potions;
+            death.text = player.IsDead ? "VOCÊ CAIU" : "";
 
-            FollowScreen(attackButton, GameInput.AttackCenter, GameInput.AttackRadius);
-            FollowScreen(dodgeButton, GameInput.DodgeCenter, GameInput.DodgeRadius);
+            bool boss = game.Boss != null;
+            bossBar.gameObject.SetActive(boss);
+            if (boss)
+            {
+                bossFill.anchorMax = new Vector2(game.Boss.Health.Fraction, 1f);
+                bossName.text = game.Boss.Kind.Name;
+            }
+
+            hurtAmount = Mathf.MoveTowards(hurtAmount, 0f, step * 1.6f);
+            hurt.color = new Color(0.6f, 0f, 0f, hurtAmount);
+            Fade(announce, ref announceAge, AnnounceTime, step);
+            Fade(loot, ref lootAge, LootTime, step);
+            foreach (Floater floater in floaters) UpdateFloater(floater, step);
+            UpdateTouch();
+        }
+
+        static void Fade(Text text, ref float age, float duration, float step)
+        {
+            age += step;
+            Color color = text.color;
+            color.a = Mathf.Clamp01((duration - age) * 2f);
+            text.color = color;
+        }
+
+        void UpdateFloater(Floater floater, float step)
+        {
+            floater.Age += step;
+            bool visible = floater.Age < FloatTime;
+            floater.Text.gameObject.SetActive(visible);
+            if (!visible) return;
+
+            Vector3 screen = lens.WorldToScreenPoint(floater.World + Vector3.up * (floater.Age * 1.6f));
+            floater.Text.rectTransform.anchoredPosition = new Vector2(screen.x, screen.y) * (ReferenceHeight / Mathf.Max(1, Screen.height));
+            Color color = floater.Color;
+            color.a = Mathf.Clamp01((FloatTime - floater.Age) * 3f);
+            floater.Text.color = color;
+        }
+
+        void UpdateTouch()
+        {
+            bool touch = input.UsingTouch;
+            keys.text = touch || game.Wave > 1 ? "" : "Mouse esquerdo: andar e atacar    Direito: Ciclone    Espaço: esquiva    Q: frasco";
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                buttons[i].gameObject.SetActive(touch);
+                if (touch) FollowScreen(buttons[i], GameInput.ButtonCenter((TouchButton)i), GameInput.ButtonRadius((TouchButton)i));
+            }
+            if (touch) potionLabel.text = "FRASCO\n" + player.Potions;
+
             stickBase.gameObject.SetActive(input.StickActive);
             stickKnob.gameObject.SetActive(input.StickActive);
-            if (input.StickActive)
-            {
-                FollowScreen(stickBase, input.StickOrigin, GameInput.StickRadius);
-                FollowScreen(stickKnob, input.StickKnob, GameInput.StickRadius * 0.45f);
-            }
+            if (!input.StickActive) return;
+            FollowScreen(stickBase, input.StickOrigin, GameInput.StickRadius);
+            FollowScreen(stickKnob, input.StickKnob, GameInput.StickRadius * 0.45f);
         }
 
         static void FollowScreen(RectTransform rect, Vector2 pixelCenter, float pixelRadius)
         {
             float scale = ReferenceHeight / Mathf.Max(1, Screen.height);
-            rect.anchorMin = rect.anchorMax = Vector2.zero;
-            rect.anchoredPosition = pixelCenter * scale;
-            rect.sizeDelta = Vector2.one * (pixelRadius * 2f * scale);
+            Place(rect, Vector2.zero, pixelCenter * scale, Vector2.one * (pixelRadius * 2f * scale));
         }
 
         static void Place(RectTransform rect, Vector2 anchor, Vector2 position, Vector2 size)
@@ -85,7 +213,45 @@ namespace Zaron
             rect.sizeDelta = size;
         }
 
-        static RectTransform CreateImage(string name, Transform parent, Color color, Sprite sprite)
+        static void Stretch(RectTransform rect)
+        {
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+        }
+
+        Image CreateGlobe(string name, float x, Color color, out Text label)
+        {
+            Vector2 anchor = new Vector2(0.5f, 0f);
+            Vector2 position = new Vector2(x, 100f);
+            Place(CreateImage(name + " aro", transform, new Color(0.30f, 0.26f, 0.22f), circle).rectTransform, anchor, position, Vector2.one * 182f);
+            Place(CreateImage(name + " fundo", transform, new Color(0.05f, 0.03f, 0.04f), circle).rectTransform, anchor, position, Vector2.one * 166f);
+            Image globe = CreateImage(name, transform, color, circle);
+            Place(globe.rectTransform, anchor, position, Vector2.one * 166f);
+            globe.type = Image.Type.Filled;
+            globe.fillMethod = Image.FillMethod.Vertical;
+            globe.fillOrigin = 0; // enche de baixo para cima
+            label = CreateText(name + " valor", transform, 34, anchor, position);
+            return globe;
+        }
+
+        static RectTransform CreateBarFill(RectTransform back, Color color)
+        {
+            RectTransform fill = CreateImage("Preenchimento", back, color, null).rectTransform;
+            Stretch(fill);
+            return fill;
+        }
+
+        Text CreateButton(TouchButton button, string label, Color color, int size)
+        {
+            RectTransform rect = CreateImage(label, transform, color, circle).rectTransform;
+            buttons[(int)button] = rect;
+            Text text = CreateText(label, rect, size, new Vector2(0.5f, 0.5f), Vector2.zero);
+            text.text = label;
+            return text;
+        }
+
+        static Image CreateImage(string name, Transform parent, Color color, Sprite sprite)
         {
             GameObject item = new GameObject(name, typeof(RectTransform));
             item.transform.SetParent(parent, false);
@@ -93,40 +259,39 @@ namespace Zaron
             image.color = color;
             image.sprite = sprite;
             image.raycastTarget = false;
-            return image.rectTransform;
+            return image;
         }
 
-        Text CreateText(string name, int size, Vector2 anchor, Vector2 position)
+        Text CreateText(string name, Transform parent, int size, Vector2 anchor, Vector2 position)
         {
             GameObject item = new GameObject(name, typeof(RectTransform));
-            item.transform.SetParent(transform, false);
+            item.transform.SetParent(parent, false);
             Text text = item.AddComponent<Text>();
             text.font = font;
             text.fontSize = size;
             text.alignment = TextAnchor.MiddleCenter;
-            text.color = new Color(0.93f, 0.88f, 0.78f);
+            text.color = Parchment;
             text.raycastTarget = false;
-            Place(text.rectTransform, anchor, position, new Vector2(1200f, size * 1.6f));
+            text.horizontalOverflow = HorizontalWrapMode.Overflow;
+            text.verticalOverflow = VerticalWrapMode.Overflow;
+            Place(text.rectTransform, anchor, position, new Vector2(400f, 60f));
             return text;
         }
 
-        void Label(RectTransform button, string label, int size)
+        /// <summary>Gera um círculo cheio ou, com edges, só as bordas escuras da tela.</summary>
+        static Sprite CreateSprite(bool edges)
         {
-            Text text = CreateText(label, size, new Vector2(0.5f, 0.5f), Vector2.zero);
-            text.transform.SetParent(button, false);
-            text.text = label;
-        }
-
-        static Sprite CreateCircle(int size)
-        {
+            const int size = 128;
             Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            texture.wrapMode = TextureWrapMode.Clamp;
             float center = (size - 1) * 0.5f;
             for (int y = 0; y < size; y++)
             {
                 for (int x = 0; x < size; x++)
                 {
                     float distance = Vector2.Distance(new Vector2(x, y), new Vector2(center, center));
-                    texture.SetPixel(x, y, new Color(1f, 1f, 1f, Mathf.Clamp01(center - distance)));
+                    float alpha = edges ? Mathf.Clamp01((distance / center - 0.55f) / 0.75f) : Mathf.Clamp01(center - distance);
+                    texture.SetPixel(x, y, new Color(1f, 1f, 1f, alpha));
                 }
             }
             texture.Apply();
