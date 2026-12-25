@@ -91,6 +91,19 @@ namespace Zaron
             };
         }
 
+        public SavedItem Save()
+        {
+            return new SavedItem { Base = Base.Name, Rarity = (int)Rarity, Power = Power };
+        }
+
+        /// <summary>Refaz um item salvo. Devolve null se a ficha dele não existe mais.</summary>
+        public static Item Load(SavedItem saved)
+        {
+            ItemBase entry = Catalog.Find(saved.Base);
+            if (entry == null || saved.Rarity < 0 || saved.Rarity >= Endings.Length) return null;
+            return new Item { Base = entry, Slot = entry.Slot, Rarity = (Rarity)saved.Rarity, Power = saved.Power, Name = entry.Name + Endings[saved.Rarity] };
+        }
+
         /// <summary>roll de 0 a 1. Com luck 1: 2% divino, 10% rúnico, 28% forjado.</summary>
         public static Rarity PickRarity(float roll, float luck)
         {

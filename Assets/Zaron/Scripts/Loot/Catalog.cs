@@ -111,6 +111,15 @@ namespace Zaron
             return slot == ItemSlot.Weapon ? Weapons : slot == ItemSlot.Armor ? Armors : slot == ItemSlot.Cloth ? Cloths : Relics;
         }
 
+        public static ItemBase Find(string name)
+        {
+            foreach (ItemBase[] list in new[] { Weapons, Armors, Cloths, Relics, Legends })
+            {
+                foreach (ItemBase entry in list) if (entry.Name == name) return entry;
+            }
+            return null;
+        }
+
         static ItemBase Gear(ItemSlot slot, string name, float factor, string text)
         {
             return new ItemBase { Slot = slot, Name = name, Factor = factor, Text = text };

@@ -543,6 +543,7 @@ namespace Zaron
         {
             HeroClass hero = player.Hero;
             Add(player.Title + ", nível " + player.Level, "Dano " + player.Damage + "     Vida " + player.Health.Max + "     Proteção " + Mathf.RoundToInt(player.Protection * 100f) + "%     Experiência " + player.Xp + "/" + player.XpToNext + "\n" + hero.Passive, null, null);
+            Add("Salvar", "O jogo salva sozinho a cada 20 segundos, em cada viagem e ao fechar. Você volta na última cidade.", "SALVAR AGORA", game.SaveNow);
 
             string[] titles = hero.TitlesFor(player.Female);
             string steps = "";
@@ -552,7 +553,7 @@ namespace Zaron
             Add(hero.SkillName + " e " + hero.PowerName, hero.SkillText + " Custa " + hero.SkillCost + " de " + hero.Resource + ".\n" + hero.PowerText + " Custa " + hero.PowerCost + " de " + hero.Resource + ".", null, null);
             Add("Equipamento", "Arma: " + Describe(player.Weapon) + "     Armadura: " + Describe(player.Armor) + "\nRoupa: " + Describe(player.Cloth) + "     Artefato: " + Describe(player.Relic), null, null);
             Add("Som: " + new[] { "ligado", "sem música", "desligado" }[Sound.Mode], "Alterna entre tudo ligado, só efeitos e silêncio.", "MUDAR", Sound.NextMode);
-            Add("Trocar de personagem", "Começa de novo com outra classe. O progresso atual se perde.", "TROCAR", game.ChooseAgain);
+            Add("Trocar de personagem", "Volta à tela inicial. O progresso fica salvo, e cada classe tem o seu.", "TROCAR", game.ChooseAgain);
         }
 
         static string Describe(Item item)

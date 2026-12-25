@@ -12,6 +12,7 @@ namespace Zaron
     {
         const int IgnoreRaycastLayer = 2;
         const int BossEvery = 5;
+        const float SaveEvery = 20f;
 
         public float timeBetweenWaves = 4f;
         public float respawnDelay = 3f;
@@ -40,6 +41,9 @@ namespace Zaron
         TalkBox talk;
         Region lastCity;
         float fateAt = -1f;
+        /// <summary>O dragão foi vencido e ainda espera a escolha do jogador.</summary>
+        bool fatePending;
+        float nextSave;
         float gossipAt;
         Chest chest;
         float nextWaveAt;
@@ -63,12 +67,21 @@ namespace Zaron
             new GameObject("Escolha").AddComponent<HeroSelect>().Setup(view, Begin);
         }
 
-        void Begin(HeroClass hero, bool female)
+        void Begin(HeroClass hero, bool female, SaveData saved)
         {
+            if (saved == null) SaveGame.Erase(hero.Id);
+            else LoadWorld(saved);
             CreatePlayer(hero, female);
+            if (saved != null)
+            {
+                stats.Load(saved);
+                player.Teleport(Arrival, 45f);
+                view.Setup(player.transform);
+            }
             hud = new GameObject("HUD").AddComponent<Hud>();
             stats.Connect(hud);
             Quests = new QuestLog(stats, hud);
+            if (saved != null) Quests.Load(saved);
             OpenShops();
             hud.Setup(input, stats, this, view.Lens);
             journal = new GameObject("Diário").AddComponent<Journal>();
@@ -77,11 +90,64 @@ namespace Zaron
             talk.Setup();
             Barks.Screen = hud;
             hud.Announce(Region.Name.ToUpper(), Ui.Gold);
+            Save();
+        }
+
+        // ---------- jogo salvo ----------
+
+        /// <summary>Refaz o mundo como estava. O jogador sempre volta na última cidade.</summary>
+        void LoadWorld(SaveData data)
+        {
+            SaveData.Copy(data.Waves, waves);
+            SaveData.Copy(data.BossDown, bossDown);
+            SaveData.Copy(data.BossMet, bossMet);
+            Kills = data.Kills;
+            fatePending = data.FatePending;
+            Places.TameDragon = data.TameDragon;
+            Region city = Region.All[Mathf.Clamp(data.City, 0, Region.All.Length - 1)];
+            Region = lastCity = city.City ? city : Region.All[0];
+            Places.Build(Region, OpenMenu);
+            PlayPlace();
+        }
+
+        /// <summary>Salva sozinho de tempos em tempos, em cada viagem e ao sair. Devolve false se falhar.</summary>
+        public bool Save()
+        {
+            if (player == null || Quests == null) return false;
+            nextSave = Time.unscaledTime + SaveEvery;
+            SaveData data = new SaveData();
+            stats.Save(data);
+            Quests.Save(data);
+            data.City = (int)lastCity.Id;
+            data.Kills = Kills;
+            data.Waves = (int[])waves.Clone();
+            // Horda pela metade não conta: na volta ela começa inteira.
+            if (waveRunning) data.Waves[(int)Region.Id] = Mathf.Max(0, Wave - 1);
+            data.BossDown = (bool[])bossDown.Clone();
+            data.BossMet = (bool[])bossMet.Clone();
+            data.TameDragon = Places.TameDragon;
+            data.FatePending = fatePending;
+            return SaveGame.Write(data);
+        }
+
+        public void SaveNow()
+        {
+            if (Save()) hud.Loot("Jogo salvo.", Ui.Gold);
+            else stats.Warn("Não foi possível salvar. Verifique o espaço livre do aparelho.");
+        }
+
+        void OnApplicationQuit() { Save(); }
+
+        // No celular, o sistema pode fechar o jogo sem avisar depois de ele ir para o fundo.
+        void OnApplicationPause(bool paused)
+        {
+            if (paused) Save();
         }
 
         void Update()
         {
             if (player == null) return;
+            if (Time.unscaledTime >= nextSave) Save();
             if (talk.IsOpen) return;
             if (input.MenuPressed)
             {
@@ -198,15 +264,19 @@ namespace Zaron
         public void SpareDragon()
         {
             Places.TameDragon = true;
+            fatePending = false;
+            Save();
             Sound.Play("dragao");
             hud.Loot("Vhalgaroth agora espera por você nas cidades. Fale com ele para voar.", new Color(0.45f, 0.85f, 1f));
         }
 
         public void FinishDragon()
         {
+            fatePending = false;
             Sound.Play("dragao_choro");
             stats.AddMaterial(MaterialKind.Tear, 3);
             stats.TakeItem(Item.Legend(stats.Level + 2));
+            Save();
         }
 
         /// <summary>Usa o objeto místico do atalho. Só gasta se fizer efeito.</summary>
@@ -260,6 +330,7 @@ namespace Zaron
 
         public void ChooseAgain()
         {
+            Save();
             Time.timeScale = 1f;
             Ui.Modal = null;
             SceneManager.LoadScene(SceneManager.GetActiveScene().name);
@@ -284,7 +355,8 @@ namespace Zaron
 
             Region = destination;
             if (destination.City) lastCity = destination;
-            fateAt = -1f;
+            // Quem saiu do Ninho antes de decidir encontra o dragão esperando na volta.
+            fateAt = fatePending && destination.Id == RegionId.Nest ? Time.time + 1.5f : -1f;
             Chest.Tears = destination.Id == RegionId.Nest;
             Sound.Play("portal", 0.8f);
             PlayPlace();
@@ -299,6 +371,7 @@ namespace Zaron
             else Grow();
             Quests.Report(Goal.Travel, 1);
             if (destination.Id == RegionId.Azhkar) Quests.Report(Goal.Azhkar, 1);
+            Save();
         }
 
         void OpenShops()
@@ -533,7 +606,11 @@ namespace Zaron
                     string opened = "";
                     foreach (Region region in Region.All) if (region.LockedBy == kind.Index) opened += (opened == "" ? "" : ", ") + region.Name;
                     if (opened != "") hud.Loot("Caminhos abertos no mapa: " + opened, Ui.Gold);
-                    if (kind == EnemyKind.Vhalgaroth) fateAt = Time.time + 2.5f;
+                    if (kind == EnemyKind.Vhalgaroth)
+                    {
+                        fatePending = true;
+                        fateAt = Time.time + 2.5f;
+                    }
                 }
                 Goal[] goals = { Goal.Boss, Goal.Ysmera, Goal.Karduun, Goal.Bramorn, Goal.Nehrez, Goal.Vhalgaroth };
                 Quests.Report(goals[kind.Index], 1);
@@ -541,6 +618,7 @@ namespace Zaron
                 Barks.Hero(stats, HeroMoment.Victory, 1f);
                 view.Shake(0.9f);
                 hud.Announce(kind.DeathText, new Color(1f, 0.8f, 0.35f));
+                Save();
             }
         }
 

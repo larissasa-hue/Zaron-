@@ -9,7 +9,11 @@ namespace Zaron
     {
         const float Spacing = 1.75f;
 
-        Action<HeroClass, bool> chosen;
+        Action<HeroClass, bool, SaveData> chosen;
+        /// <summary>Jogo salvo de cada classe. Null quando não há, ou quando o jogador pediu para recomeçar.</summary>
+        SaveData[] saves;
+        bool sureToRestart;
+        Text start;
         Rig[] figures;
         Transform line;
         Vector3 center, right, front;
@@ -19,7 +23,7 @@ namespace Zaron
         int selected;
         bool female;
 
-        public void Setup(IsoCamera view, Action<HeroClass, bool> onChosen)
+        public void Setup(IsoCamera view, Action<HeroClass, bool, SaveData> onChosen)
         {
             chosen = onChosen;
             // Fila virada para a câmera, com o portal e as casas ao fundo.
@@ -31,7 +35,14 @@ namespace Zaron
 
             line = new GameObject("Fila").transform;
             figures = new Rig[HeroClass.All.Length];
-            for (int i = 0; i < figures.Length; i++) CreateFigure(i);
+            saves = new SaveData[figures.Length];
+            int latest = 0;
+            for (int i = 0; i < figures.Length; i++)
+            {
+                saves[i] = SaveGame.Read(HeroClass.All[i].Id);
+                if (saves[i] != null && (saves[latest] == null || saves[i].SavedAt > saves[latest].SavedAt)) latest = i;
+                CreateFigure(i);
+            }
 
             spot = new GameObject("Foco").AddComponent<Light>();
             spot.type = LightType.Point;
@@ -41,7 +52,7 @@ namespace Zaron
             spot.renderMode = LightRenderMode.ForcePixel;
 
             BuildInterface();
-            Select(0);
+            Select(latest);
         }
 
         void CreateFigure(int index)
@@ -52,8 +63,11 @@ namespace Zaron
             holder.transform.SetParent(line, false);
             holder.transform.localRotation = Quaternion.Euler(0f, 225f, 0f);
             holder.transform.localPosition = Spot(index);
-            figures[index] = Models.CreateRig(female && hero.FemaleModel != null ? hero.FemaleModel : hero.Model, holder.transform, hero.Style);
+            figures[index] = Models.CreateRig(IsFemale(index) && hero.FemaleModel != null ? hero.FemaleModel : hero.Model, holder.transform, hero.Style);
         }
+
+        /// <summary>Quem tem jogo salvo aparece na versão em que foi salvo.</summary>
+        bool IsFemale(int index) { return saves[index] != null ? saves[index].Female : female; }
 
         Vector3 Spot(int index)
         {
@@ -87,22 +101,46 @@ namespace Zaron
                 int index = i;
                 names[i] = Ui.AddButton(HeroClass.All[i].Name, panel, new Vector2(0f, 0f), new Vector2(118f + i * 204f, 36f), new Vector2(196f, 50f), 21, delegate { Select(index); });
             }
-            version = Ui.AddButton("", panel, new Vector2(1f, 0.5f), new Vector2(-190f, 78f), new Vector2(330f, 62f), 23, ToggleVersion);
-            Ui.AddButton("COMEÇAR", panel, new Vector2(1f, 0.5f), new Vector2(-190f, -36f), new Vector2(330f, 110f), 36, Confirm);
+            version = Ui.AddButton("", panel, new Vector2(1f, 0.5f), new Vector2(-190f, 78f), new Vector2(330f, 62f), 23, ChangeVersion);
+            start = Ui.AddButton("COMEÇAR", panel, new Vector2(1f, 0.5f), new Vector2(-190f, -36f), new Vector2(330f, 110f), 36, Confirm);
         }
 
         public void Select(int index)
         {
             selected = index;
+            sureToRestart = false;
+            SaveData saved = saves[index];
             HeroClass hero = HeroClass.All[index];
             if (female && hero.FemaleModel == null) female = false;
-            string[] titles = hero.TitlesFor(female);
-            title.text = hero.Name;
+            string[] titles = hero.TitlesFor(IsFemale(index));
+            title.text = hero.Name + (saved != null ? "     nível " + saved.Level : "");
             text.text = hero.Description;
             skills.text = hero.SkillName + ": " + hero.SkillText + "  " + hero.PowerName + ": " + hero.PowerText + "\n" + hero.Passive + "\nEvolução: " + string.Join(" > ", titles);
-            version.transform.parent.gameObject.SetActive(hero.FemaleModel != null);
-            version.text = female ? "VERSÃO: FEMININA" : "VERSÃO: MASCULINA";
+            version.transform.parent.gameObject.SetActive(saved != null || hero.FemaleModel != null);
+            start.text = saved != null ? "CONTINUAR" : "COMEÇAR";
+            version.text = saved != null ? "NOVO JOGO" : female ? "VERSÃO: FEMININA" : "VERSÃO: MASCULINA";
             for (int i = 0; i < names.Length; i++) names[i].color = i == index ? Ui.Gold : Ui.Dim;
+        }
+
+        /// <summary>Com jogo salvo, este botão recomeça a classe, e só no segundo toque.</summary>
+        public void ChangeVersion()
+        {
+            if (saves[selected] == null)
+            {
+                ToggleVersion();
+                return;
+            }
+            if (!sureToRestart)
+            {
+                sureToRestart = true;
+                version.text = "APAGAR O JOGO SALVO?";
+                return;
+            }
+            // O arquivo só é apagado quando o novo jogo começar de verdade.
+            saves[selected] = null;
+            female = false;
+            CreateFigure(selected);
+            Select(selected);
         }
 
         public void ToggleVersion()
@@ -120,7 +158,7 @@ namespace Zaron
             Destroy(line.gameObject);
             Destroy(spot.gameObject);
             Destroy(gameObject);
-            chosen(hero, female && hero.FemaleModel != null);
+            chosen(hero, IsFemale(selected) && hero.FemaleModel != null, saves[selected]);
         }
 
         void Update()

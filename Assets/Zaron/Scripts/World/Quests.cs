@@ -5,6 +5,7 @@ namespace Zaron
 {
     public enum Goal { Hollow, Penitent, Boss, Gold, Herbs, Shards, Forge, Brew, Wave, Ritual, Ysmera, Karduun, Travel, Trade, Bramorn, Nehrez, Vhalgaroth, Azhkar, Oath, Tears }
 
+    [System.Serializable]
     public class Quest
     {
         public string Title;
@@ -63,6 +64,37 @@ namespace Zaron
             stats.Progressed += Report;
         }
 
+        public void Save(SaveData data)
+        {
+            data.Chapter = chapter;
+            data.StoryProgress = Active[0] != null ? Active[0].Progress : 0;
+            data.ContractsDone = contractsDone;
+            data.LastContract = lastContract;
+            foreach (Goal goal in reached) data.Reached.Add((int)goal);
+            data.Contracts.Add(Active[1]);
+            data.Contracts.Add(Active[2]);
+        }
+
+        public void Load(SaveData data)
+        {
+            chapter = data.Chapter;
+            contractsDone = data.ContractsDone;
+            lastContract = data.LastContract;
+            foreach (int goal in data.Reached) reached.Add((Goal)goal);
+            Active[0] = null;
+            OpenChapter();
+            if (Active[0] != null) Active[0].Progress = Mathf.Max(Active[0].Progress, data.StoryProgress);
+            for (int i = 0; i < 2 && i < data.Contracts.Count; i++) Active[i + 1] = data.Contracts[i];
+        }
+
+        /// <summary>Abre a missão da história atual. Se o marco dela já passou, ela já vem cumprida.</summary>
+        void OpenChapter()
+        {
+            if (chapter >= story.Count) return;
+            Active[0] = story[chapter];
+            if (reached.Contains(story[chapter].Goal)) story[chapter].Progress = story[chapter].Target;
+        }
+
         public bool AnyReady
         {
             get
@@ -92,11 +124,7 @@ namespace Zaron
             if (quest.Main)
             {
                 chapter++;
-                if (chapter < story.Count)
-                {
-                    Active[slot] = story[chapter];
-                    if (reached.Contains(story[chapter].Goal)) story[chapter].Progress = story[chapter].Target;
-                }
+                OpenChapter();
             }
             else
             {

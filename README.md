@@ -42,6 +42,7 @@ RPG de ação 3D de fantasia sombria para Android e iOS, feito em Unity 6.7 LTS 
 - **Forja (nas cidades):** machados épicos, asas, arma, armadura e força.
 - **Alquimia:** frascos, elixires e Essência Vital, com flores-de-cinza.
 - **Rituais (nas cidades):** vida máxima, regeneração, Segundo Fôlego e Ritual das Lágrimas.
+- **Progresso:** salva sozinho a cada 20 segundos, em cada viagem e ao fechar. Cada classe tem o próprio jogo salvo, e a volta é sempre na última cidade.
 - Ao morrer, o jogador perde 10% do ouro e refaz a horda.
 
 ## Estrutura
@@ -61,5 +62,5 @@ RPG de ação 3D de fantasia sombria para Android e iOS, feito em Unity 6.7 LTS 
 - Modelos, texturas, sons, músicas e animações são originais, gerados por código. Para refazer: `python3 Tools/Arte/texturas.py Assets/Zaron/Resources/Zaron/Texturas`, `python3 Tools/Arte/modelos.py Assets/Zaron/Resources/Zaron/Modelos`, `python3 Tools/Arte/sons.py Assets/Zaron/Resources/Zaron/Sons` e `python3 Tools/Arte/metas.py`.
 - O jogo usa espaço de cor linear. O menu ZARON ativa isso sozinho.
 - O protótipo usa o Built-in Render Pipeline para abrir sem configuração. Ele está em descontinuação: ao migrar para o URP, `Superficie.shader` e `Cinema.shader` precisam ser refeitos.
-- O progresso ainda não é salvo ao fechar o jogo.
+- O progresso fica em um arquivo por classe (`zaron-mage.json` etc.) na pasta de dados do jogo (`Application.persistentDataPath`), com uma cópia de reserva. Regras em `SaveGame.cs`.
 - Ainda não há código de multiplayer.

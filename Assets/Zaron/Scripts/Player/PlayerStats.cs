@@ -169,6 +169,90 @@ namespace Zaron
             health.Filter = FilterDamage;
         }
 
+        // ---------- jogo salvo ----------
+
+        public void Save(SaveData data)
+        {
+            data.Hero = (int)Hero.Id;
+            data.Female = Female;
+            data.Level = Level;
+            data.Xp = Xp;
+            data.Gold = Gold;
+            data.Herbs = Herbs;
+            data.Shards = Shards;
+            data.Potions = Potions;
+            data.PowerElixirs = PowerElixirs;
+            data.StoneElixirs = StoneElixirs;
+            data.WeaponRank = WeaponRank;
+            data.ArmorRank = ArmorRank;
+            data.Strength = Strength;
+            data.Vitality = Vitality;
+            data.AxeRank = AxeRank;
+            data.WingRank = WingRank;
+            data.HeartRites = HeartRites;
+            data.SapRites = SapRites;
+            data.SecondBreath = SecondBreath;
+            data.TearRite = TearRite;
+            data.House = House;
+            data.Quick = (int)Quick;
+            data.Materials = (int[])Materials.Clone();
+            data.Trophies = (int[])Trophies.Clone();
+            data.Mystics = (int[])Mystics.Clone();
+            foreach (Item item in new[] { Weapon, Armor, Cloth, Relic }) if (item != null) data.Worn.Add(item.Save());
+            foreach (Item item in Bag) data.Bag.Add(item.Save());
+            foreach (Item item in Chest) data.Chest.Add(item.Save());
+            data.Known.AddRange(Known);
+            foreach (KeyValuePair<string, int> entry in Slain) data.Slain.Add(new SavedCount { Name = entry.Key, Amount = entry.Value });
+        }
+
+        /// <summary>Recoloca tudo, sem avisos nem missões, e volta com a vida cheia.</summary>
+        public void Load(SaveData data)
+        {
+            Level = data.Level;
+            Xp = data.Xp;
+            Gold = data.Gold;
+            Herbs = data.Herbs;
+            Shards = data.Shards;
+            Potions = data.Potions;
+            PowerElixirs = data.PowerElixirs;
+            StoneElixirs = data.StoneElixirs;
+            WeaponRank = data.WeaponRank;
+            ArmorRank = data.ArmorRank;
+            Strength = data.Strength;
+            Vitality = data.Vitality;
+            AxeRank = Mathf.Clamp(data.AxeRank, 0, Axes.Length);
+            WingRank = Mathf.Clamp(data.WingRank, 0, Wings.Length);
+            HeartRites = data.HeartRites;
+            SapRites = data.SapRites;
+            SecondBreath = data.SecondBreath;
+            TearRite = data.TearRite;
+            House = data.House;
+            Quick = (MysticKind)Mathf.Clamp(data.Quick, 0, Mystics.Length - 1);
+            SaveData.Copy(data.Materials, Materials);
+            SaveData.Copy(data.Trophies, Trophies);
+            SaveData.Copy(data.Mystics, Mystics);
+            foreach (SavedItem saved in data.Worn)
+            {
+                Item item = Item.Load(saved);
+                if (item != null) Wear(item);
+            }
+            LoadItems(data.Bag, Bag);
+            LoadItems(data.Chest, Chest);
+            foreach (string name in data.Known) Known.Add(name);
+            foreach (SavedCount entry in data.Slain) Slain[entry.Name] = entry.Amount;
+            health.Setup(MaxHealthNow());
+            if (GearChanged != null) GearChanged();
+        }
+
+        static void LoadItems(List<SavedItem> from, List<Item> to)
+        {
+            foreach (SavedItem saved in from)
+            {
+                Item item = Item.Load(saved);
+                if (item != null) to.Add(item);
+            }
+        }
+
         public void Connect(Hud display)
         {
             hud = display;
