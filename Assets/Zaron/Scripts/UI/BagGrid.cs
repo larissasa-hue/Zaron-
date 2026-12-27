@@ -9,7 +9,7 @@ namespace Zaron
     {
         class Slot
         {
-            public Image Frame, Picture;
+            public Image Frame, Glow, Picture;
             public Text Label;
         }
 
@@ -54,11 +54,11 @@ namespace Zaron
 
             RectTransform sheet = Ui.Image("Ficha", root, new Color(0.12f, 0.10f, 0.095f, 0.95f), null).rectTransform;
             Ui.Place(sheet, middle, new Vector2(362f, 24f), new Vector2(640f, 520f));
-            large = Create(new Vector2(142f, 194f), 156f, null);
-            title = Ui.Text("Nome", root, 28, middle, new Vector2(446f, 206f), new Vector2(430f, 120f), TextAnchor.MiddleLeft);
-            text = Ui.Text("Detalhes", root, 21, middle, new Vector2(362f, 12f), new Vector2(596f, 190f), TextAnchor.UpperLeft);
-            compare = Ui.Text("Comparação", root, 22, middle, new Vector2(362f, -110f), new Vector2(596f, 34f), TextAnchor.MiddleLeft);
-            equip = (RectTransform)Ui.AddButton("EQUIPAR", root, middle, new Vector2(362f, -182f), new Vector2(420f, 72f), 27, Equip).transform.parent;
+            large = Create(new Vector2(152f, 174f), 200f, null);
+            title = Ui.Text("Nome", root, 28, middle, new Vector2(470f, 174f), new Vector2(400f, 180f), TextAnchor.MiddleLeft);
+            text = Ui.Text("Detalhes", root, 21, middle, new Vector2(362f, -28f), new Vector2(596f, 176f), TextAnchor.UpperLeft);
+            compare = Ui.Text("Comparação", root, 22, middle, new Vector2(362f, -134f), new Vector2(596f, 34f), TextAnchor.MiddleLeft);
+            equip = (RectTransform)Ui.AddButton("EQUIPAR", root, middle, new Vector2(362f, -191f), new Vector2(420f, 70f), 27, Equip).transform.parent;
         }
 
         Slot Create(Vector2 position, float size, Action action)
@@ -68,8 +68,11 @@ namespace Zaron
             slot.Frame = Ui.Image("Moldura", root, empty, null);
             Ui.Place(slot.Frame.rectTransform, middle, position, Vector2.one * size);
             Ui.Place(Ui.Image("Fundo", slot.Frame.transform, new Color(0.07f, 0.06f, 0.06f, 1f), null).rectTransform, middle, Vector2.zero, Vector2.one * (size - 6f));
+            // A luz atrás do item tem a cor da raridade.
+            slot.Glow = Ui.Image("Brilho", slot.Frame.transform, Color.clear, Ui.Glow);
+            Ui.Place(slot.Glow.rectTransform, middle, Vector2.zero, Vector2.one * (size - 6f));
             slot.Picture = Ui.Image("Imagem", slot.Frame.transform, Color.white, null);
-            Ui.Place(slot.Picture.rectTransform, middle, Vector2.zero, Vector2.one * (size - 14f));
+            Ui.Place(slot.Picture.rectTransform, middle, Vector2.zero, Vector2.one * (size - 10f));
             slot.Label = Ui.Text("Valor", slot.Frame.transform, 18, new Vector2(1f, 0f), new Vector2(-size * 0.5f, 14f), new Vector2(size - 12f, 24f), TextAnchor.MiddleRight);
             if (action != null) Ui.Listen(slot.Frame.rectTransform, action);
             return slot;
@@ -115,7 +118,7 @@ namespace Zaron
             bool any = chosen != null;
             title.text = any ? chosen.Name : "Mochila vazia";
             title.color = any ? Item.ColorOf(chosen.Rarity) : Ui.Gold;
-            text.text = any ? chosen.Base.Text + "\n\n" + chosen.Details() : "Os equipamentos que os monstros soltam aparecem aqui.";
+            text.text = any ? chosen.Base.Text + "\n" + chosen.Details() : "Os equipamentos que os monstros soltam aparecem aqui.";
             bool stored = any && player.Bag.Contains(chosen);
             compare.text = !any ? "" : stored ? Compare(player, chosen) + "     Vale " + chosen.Value + " ouro" : "Você está usando.";
             compare.color = stored && Better(player, chosen) ? new Color(0.45f, 1f, 0.5f) : Ui.Parchment;
@@ -134,6 +137,9 @@ namespace Zaron
             Color frame = item != null ? Item.ColorOf(item.Rarity) : empty;
             // O escolhido brilha; os outros ficam com a moldura na cor da raridade.
             slot.Frame.color = item != null && item == chosen ? Color.white : Color.Lerp(frame, Color.black, item != null ? 0.25f : 0f);
+            Color light = item != null ? Item.ColorOf(item.Rarity) : Color.clear;
+            if (item != null) light.a = 0.30f + 0.12f * (int)item.Rarity;
+            slot.Glow.color = light;
         }
 
         static void Picture(Slot slot, Sprite sprite)

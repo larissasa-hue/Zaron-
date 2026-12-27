@@ -22,7 +22,7 @@ namespace Zaron
         }
 
         static readonly List<Button> buttons = new List<Button>();
-        static Sprite circle, globe, ring, edges, map;
+        static Sprite circle, globe, ring, edges, glow, map;
         static Font font;
 
         /// <summary>Janela aberta. Só os botões dentro dela respondem.</summary>
@@ -32,6 +32,8 @@ namespace Zaron
         public static Sprite Globe { get { return globe != null ? globe : globe = Draw(Shape.Globe); } }
         public static Sprite Ring { get { return ring != null ? ring : ring = Draw(Shape.Ring); } }
         public static Sprite Edges { get { return edges != null ? edges : edges = Draw(Shape.Edges); } }
+
+        public static Sprite Glow { get { return glow != null ? glow : glow = Draw(Shape.Glow); } }
 
         public static Sprite Map
         {
@@ -151,9 +153,9 @@ namespace Zaron
             rect.offsetMin = rect.offsetMax = Vector2.zero;
         }
 
-        enum Shape { Circle, Edges, Globe, Ring }
+        enum Shape { Circle, Edges, Globe, Ring, Glow }
 
-        /// <summary>Desenha as formas da interface: círculo, bordas escuras, globo de vidro e aro de metal.</summary>
+        /// <summary>Desenha as formas da interface: círculo, brilho suave, bordas escuras, globo de vidro e aro de metal.</summary>
         static Sprite Draw(Shape shape)
         {
             const int size = 256;
@@ -169,6 +171,11 @@ namespace Zaron
                     float light = 1f;
                     float alpha = Mathf.Clamp01((1f - distance) * center);
                     if (shape == Shape.Edges) alpha = Mathf.Clamp01((distance - 0.55f) / 0.75f);
+                    else if (shape == Shape.Glow)
+                    {
+                        alpha = Mathf.Clamp01(1f - distance);
+                        alpha *= alpha;
+                    }
                     else if (shape == Shape.Globe)
                     {
                         // Escuro na beirada, líquido claro no meio e reflexo no alto à esquerda.

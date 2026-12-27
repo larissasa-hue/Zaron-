@@ -9,7 +9,7 @@ TEX = """TextureImporter:
     enableMipMap: 1
     sRGBTexture: %d
   isReadable: 0
-  maxTextureSize: 1024
+  maxTextureSize: %d
   textureSettings:
     serializedVersion: 2
     filterMode: 2
@@ -31,7 +31,7 @@ for d, ds, fs in os.walk('Assets'):
         if os.path.isdir(p): s += "folderAsset: yes\nDefaultImporter:\n  externalObjects: {}\n"
         elif n.endswith('.cs'): s += "MonoImporter:\n  externalObjects: {}\n  serializedVersion: 2\n  defaultReferences: []\n  executionOrder: 0\n  icon: {instanceID: 0}\n"
         elif n.endswith('.shader'): s += "ShaderImporter:\n  externalObjects: {}\n  defaultTextures: []\n  nonModifiableTextures: []\n"
-        elif n.endswith(('.png', '.jpg')): w = int(n == 'Nevoa.png'); s += TEX % (int('_cor' in n or w), w, w, w, int('_relevo' in n))
+        elif n.endswith(('.png', '.jpg')): i = n == 'Icones.png'; w = int(n == 'Nevoa.png' or i); s += TEX % (int('_cor' in n or n == 'Mapa.jpg' or w), 2048 if i else 1024, w, w, w, int('_relevo' in n))
         elif n.endswith('.bytes'): s += "TextScriptImporter:\n  externalObjects: {}\n"
         elif n.endswith('.ogg'): s += "AudioImporter:\n  externalObjects: {}\n  serializedVersion: 8\n  defaultSettings:\n    serializedVersion: 2\n    loadType: %d\n    sampleRateSetting: 0\n    sampleRateOverride: 44100\n    compressionFormat: 1\n    quality: 0.7\n    conversionMode: 0\n    preloadAudioData: 1\n  forceToMono: 0\n  normalize: 1\n  loadInBackground: 0\n  ambisonic: 0\n  3D: 0\n" % (2 if n.startswith(('musica', 'amb_')) else 0)
         else: continue
