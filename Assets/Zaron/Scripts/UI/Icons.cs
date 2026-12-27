@@ -1,0 +1,56 @@
+// Os estáticos deste arquivo se refazem sozinhos ao iniciar o jogo.
+#pragma warning disable UAL0010, UAL0013
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Zaron
+{
+    /// <summary>
+    /// Imagens dos itens, recortadas da folha Icones.png (8 x 8 quadros), feita por Tools/Arte/icones.py.
+    /// A ordem aqui e no script precisa ser a mesma.
+    /// </summary>
+    public static class Icons
+    {
+        const int Side = 8;
+        static readonly Dictionary<int, Sprite> cut = new Dictionary<int, Sprite>();
+        static List<KeyValuePair<string, int>> names;
+
+        public static Sprite Of(Item item) { return Find(item.Base.Name); }
+
+        /// <summary>Acha a imagem pelo nome que aparece no título. Null quando não há.</summary>
+        public static Sprite Find(string title)
+        {
+            if (names == null) Learn();
+            foreach (KeyValuePair<string, int> entry in names) if (title.Contains(entry.Key)) return Cell(entry.Value);
+            return null;
+        }
+
+        static void Learn()
+        {
+            names = new List<KeyValuePair<string, int>>();
+            int cell = 0;
+            foreach (ItemBase[] list in new[] { Catalog.Weapons, Catalog.Armors, Catalog.Cloths, Catalog.Relics, Catalog.Legends })
+            {
+                foreach (ItemBase entry in list) Add(entry.Name, cell++);
+            }
+            foreach (string name in Item.MaterialNames) Add(name, cell++);
+            foreach (Mystic entry in Catalog.Mystics) Add(entry.Name, cell++);
+            foreach (string name in new[] { "Frasco de vida", "Elixir da Força", "Elixir de Pedra", "Flor", "Estilhaço", "Ouro" }) Add(name, cell++);
+            foreach (Recipe axe in PlayerStats.Axes) Add(axe.Name, cell++);
+            foreach (Recipe wing in PlayerStats.Wings) Add(wing.Name, cell++);
+        }
+
+        static void Add(string name, int cell) { names.Add(new KeyValuePair<string, int>(name, cell)); }
+
+        static Sprite Cell(int index)
+        {
+            Sprite sprite;
+            if (cut.TryGetValue(index, out sprite) && sprite != null) return sprite;
+            Texture2D sheet = Resources.Load<Texture2D>("Zaron/Texturas/Icones");
+            float size = sheet.width / (float)Side;
+            sprite = Sprite.Create(sheet, new Rect(index % Side * size, sheet.height - (index / Side + 1) * size, size, size), new Vector2(0.5f, 0.5f));
+            cut[index] = sprite;
+            return sprite;
+        }
+    }
+}

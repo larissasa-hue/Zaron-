@@ -65,7 +65,7 @@ namespace Zaron
         /// <summary>Objetos místicos, na ordem de MysticKind, e o que está no atalho.</summary>
         public readonly int[] Mystics = new int[Catalog.Mystics.Length];
         public MysticKind Quick { get; set; }
-        public float LuckFactor { get { return Time.time < luckUntil ? 2.2f : 1f; } }
+        public float LuckFactor { get { return (Time.time < luckUntil ? 2.2f : 1f) * (1f + 0.01f * Bonus(AffixKind.Luck)); } }
 
         /// <summary>O que o jogador já teve na mão e quantos de cada monstro já venceu. Alimenta o Códice.</summary>
         public readonly HashSet<string> Known = new HashSet<string>();
@@ -74,6 +74,36 @@ namespace Zaron
         /// <summary>Casa de Azhkar a quem jurou: 0 nenhuma, 1 Orveth, 2 Talmir, 3 Sarhen.</summary>
         public int House { get; private set; }
         public bool TearRite { get; private set; }
+
+        /// <summary>Pontos em cada talento, na ordem de TalentKind.</summary>
+        public readonly int[] Talents = new int[Talent.Count];
+        /// <summary>Soma de cada atributo dos quatro equipamentos vestidos.</summary>
+        readonly int[] bonus = new int[Affix.Count];
+
+        public int Bonus(AffixKind kind) { return bonus[(int)kind]; }
+        public int Rank(TalentKind kind) { return Talents[(int)kind]; }
+
+        public int FreePoints
+        {
+            get
+            {
+                int spent = 0;
+                foreach (int rank in Talents) spent += rank;
+                return Level - 1 - spent;
+            }
+        }
+
+        public bool Has(LegendPower power)
+        {
+            return Weapon != null && Weapon.Base.Power == power || Armor != null && Armor.Base.Power == power || Cloth != null && Cloth.Base.Power == power || Relic != null && Relic.Base.Power == power;
+        }
+
+        /// <summary>Quanto um golpe crítico multiplica.</summary>
+        public float CriticalPower { get { return 2f + 0.01f * Bonus(AffixKind.CriticalDamage); } }
+        public float HasteFactor { get { return 1f + 0.01f * Mathf.Min(50, Bonus(AffixKind.Haste) + 6 * Rank(TalentKind.Haste)); } }
+        public float EnergyFactor { get { return 1f + 0.01f * Bonus(AffixKind.Energy); } }
+        public float SkillFactor { get { return 1f + 0.08f * Rank(TalentKind.SkillPower); } }
+        public float SkillCost { get { return Hero.SkillCost * (1f - 0.08f * Rank(TalentKind.SkillCost)); } }
 
         /// <summary>Mochila: equipamentos soltos pelos monstros. Baú: guardados na cidade.</summary>
         public const int BagSize = 16;
@@ -84,7 +114,7 @@ namespace Zaron
         public bool BagFull { get { return Bag.Count >= BagSize; } }
 
         /// <summary>Chance de golpe crítico dada pelo artefato, de 0 a 1.</summary>
-        public float CriticalBonus { get { return Relic != null ? Relic.Power * 0.01f : 0f; } }
+        public float CriticalBonus { get { return 0.01f * ((Relic != null ? Relic.Power : 0) + Bonus(AffixKind.Critical) + 2 * Rank(TalentKind.Critical)); } }
 
         // Melhorias permanentes, compradas na forja e na alquimia.
         public int WeaponRank { get; private set; }
@@ -124,6 +154,9 @@ namespace Zaron
             {
                 float total = Hero.Damage + Hero.DamagePerLevel * (Level - 1) + (Weapon != null ? Weapon.Power : 0) + 4 * WeaponRank + 9 * AxeRank;
                 total *= (1f + 0.06f * Strength) * (1f + 0.08f * Stage) * (House == 1 ? 1.1f : 1f) * (TearRite ? 1.1f : 1f);
+                total *= (1f + 0.01f * Bonus(AffixKind.Damage)) * (Has(LegendPower.ThreeHouses) ? 1.15f : 1f);
+                if (Has(LegendPower.BlackSun) && health.Fraction < 0.35f) total *= 1.6f;
+                if (Time.time < warUntil) total *= 1.2f;
                 if (PowerElixirActive) total *= 1.3f;
                 if (RiteActive) total *= 1.35f;
                 return Mathf.RoundToInt(total);
@@ -136,6 +169,7 @@ namespace Zaron
             get
             {
                 float open = 1f - Mathf.Min(0.4f, 0.03f * ArmorRank);
+                open *= (1f - 0.01f * Mathf.Min(40, Bonus(AffixKind.Armor))) * (1f - 0.04f * Rank(TalentKind.Armor));
                 if (StoneElixirActive) open *= 0.7f;
                 if (RiteActive) open *= 0.75f;
                 if (Time.time < shoutUntil) open *= 0.65f;
@@ -150,7 +184,7 @@ namespace Zaron
 
         Health health;
         Hud hud;
-        float nextPotion, powerUntil, stoneUntil, riteUntil, shoutUntil, blessUntil, breathReady, sapTimer, luckUntil;
+        float nextPotion, powerUntil, stoneUntil, riteUntil, shoutUntil, blessUntil, breathReady, sapTimer, luckUntil, warUntil;
         bool saved;
 
         void Awake()
@@ -194,6 +228,7 @@ namespace Zaron
             data.SecondBreath = SecondBreath;
             data.TearRite = TearRite;
             data.House = House;
+            data.Talents = (int[])Talents.Clone();
             data.Quick = (int)Quick;
             data.Materials = (int[])Materials.Clone();
             data.Trophies = (int[])Trophies.Clone();
@@ -227,6 +262,7 @@ namespace Zaron
             SecondBreath = data.SecondBreath;
             TearRite = data.TearRite;
             House = data.House;
+            SaveData.Copy(data.Talents, Talents);
             Quick = (MysticKind)Mathf.Clamp(data.Quick, 0, Mystics.Length - 1);
             SaveData.Copy(data.Materials, Materials);
             SaveData.Copy(data.Trophies, Trophies);
@@ -261,7 +297,7 @@ namespace Zaron
         void Update()
         {
             if (IsDead) return;
-            if (Hero.Regen > 0f) AddFury(Hero.Regen * (Relic != null ? 1f + Relic.Power * 0.02f : 1f) * Time.deltaTime);
+            if (Hero.Regen > 0f) AddFury(Hero.Regen * EnergyFactor * (Relic != null ? 1f + Relic.Power * 0.02f : 1f) * Time.deltaTime);
             if (saved)
             {
                 saved = false;
@@ -270,10 +306,11 @@ namespace Zaron
                 hud.Announce("SEGUNDO FÔLEGO", new Color(1f, 0.5f, 0.25f));
             }
             sapTimer += Time.deltaTime;
-            if (SapRites > 0 && sapTimer >= 1f)
+            float sap = 0.006f * SapRites + (Has(LegendPower.Regrowth) ? 0.015f : 0f);
+            if (sap > 0f && sapTimer >= 1f)
             {
                 sapTimer = 0f;
-                health.Heal(Mathf.CeilToInt(health.Max * 0.006f * SapRites));
+                health.Heal(Mathf.CeilToInt(health.Max * sap));
             }
             if (blessUntil > 0f && Time.time >= blessUntil)
             {
@@ -291,6 +328,7 @@ namespace Zaron
         {
             float total = Hero.Health + Hero.HealthPerLevel * (Level - 1) + (Armor != null ? Armor.Power : 0) + 12 * ArmorRank + 10 * Vitality + 25 * HeartRites + 25 * WingRank;
             total *= (1f + 0.08f * Stage) * (House == 2 ? 1.12f : 1f) * (TearRite ? 1.15f : 1f);
+            total *= (1f + 0.01f * Bonus(AffixKind.Life) + 0.04f * Rank(TalentKind.Life)) * (Has(LegendPower.ThreeHouses) ? 1.15f : 1f);
             return Mathf.RoundToInt(total * (blessUntil > 0f ? 1.25f : 1f));
         }
 
@@ -349,6 +387,7 @@ namespace Zaron
                 health.Heal(health.Max);
                 Sound.Play("nivel", 0.9f);
                 Effects.Pillar(transform.position, Element.Holy, 1f);
+                hud.Loot("+1 ponto de talento. Gaste no Diário, na aba HERÓI.", new Color(0.55f, 0.85f, 1f));
                 if (Title != before) Effects.Burst(transform.position + Vector3.up, Element.Holy, 4f);
                 hud.Announce(Title != before ? "EVOLUÇÃO: " + Title.ToUpper() : "NÍVEL " + Level, new Color(1f, 0.8f, 0.35f));
             }
@@ -357,6 +396,7 @@ namespace Zaron
         public void AddGold(int amount)
         {
             if (House == 3) amount += amount / 4;
+            amount = Mathf.RoundToInt(amount * (1f + 0.01f * Bonus(AffixKind.Gold) + (Has(LegendPower.ThreeHouses) ? 0.15f : 0f)));
             Gold += amount;
             Sound.Play("moeda", 0.5f);
             Say("+" + amount + " ouro", new Color(1f, 0.8f, 0.3f), 26);
@@ -410,7 +450,74 @@ namespace Zaron
             else if (item.Slot == ItemSlot.Relic) Relic = item;
             else if (item.Slot == ItemSlot.Cloth) Cloth = item;
             else Armor = item;
+            Recount();
+        }
+
+        /// <summary>Refaz as somas depois de trocar equipamento, talento ou atributo.</summary>
+        void Recount()
+        {
+            Array.Clear(bonus, 0, bonus.Length);
+            foreach (Item item in new[] { Weapon, Armor, Cloth, Relic })
+            {
+                if (item == null) continue;
+                foreach (Affix affix in item.Affixes) bonus[(int)affix.Kind] += affix.Amount;
+            }
             health.ChangeMax(MaxHealthNow());
+        }
+
+        // ---------- talentos ----------
+
+        /// <summary>O degrau de cima pede três pontos no de baixo.</summary>
+        public bool CanLearn(int index)
+        {
+            return FreePoints > 0 && Talents[index] < Talent.MaxOf(index) && (index % 3 == 0 || Talents[index - 1] >= Talent.Needed);
+        }
+
+        public void LearnTalent(int index)
+        {
+            if (!CanLearn(index)) return;
+            Talents[index]++;
+            Sound.Play("nivel", 0.5f);
+            Recount();
+        }
+
+        public Recipe ForgetPrice { get { return new Recipe("", 30 * Level, 0, 0, -1, 0); } }
+
+        public void ForgetTalents()
+        {
+            if (FreePoints == Level - 1 || !Pay(ForgetPrice)) return;
+            Array.Clear(Talents, 0, Talents.Length);
+            Sound.Play("ritual", 0.6f);
+            Recount();
+        }
+
+        // ---------- atributos dos equipamentos ----------
+
+        public Recipe RerollPrice(Item item) { return new Recipe("", 25 + 6 * Level + 30 * (int)item.Rarity, 0, (int)item.Rarity, -1, 0, 0, 0, 0, 1); }
+
+        /// <summary>Sorteia de novo os atributos de uma peça vestida.</summary>
+        public void Reroll(Item item)
+        {
+            if (item.Affixes.Count == 0 && item.Rarity == Rarity.Worn || !Pay(RerollPrice(item))) return;
+            item.Reroll();
+            Sound.Play("forja");
+            Recount();
+            Notify(Goal.Forge, 1);
+        }
+
+        /// <summary>Vida que volta a cada inimigo derrotado.</summary>
+        public void OnKill()
+        {
+            if (Bonus(AffixKind.Leech) > 0) health.Heal(Mathf.CeilToInt(health.Max * 0.01f * Bonus(AffixKind.Leech)));
+        }
+
+        public void StartWar() { warUntil = Time.time + 8f; }
+
+        /// <summary>Nome do item no chão, para o jogador saber na hora o que caiu.</summary>
+        public void ShowDrop(Item item, Vector3 position)
+        {
+            hud.Float(item.Name, position + Vector3.up * 1.4f, Item.ColorOf(item.Rarity), item.Rarity >= Rarity.Divine ? 40 : 28);
+            if (item.Rarity == Rarity.Legendary) hud.Announce("LENDÁRIO", Item.ColorOf(item.Rarity));
         }
 
         /// <summary>
@@ -423,11 +530,11 @@ namespace Zaron
             Sound.Play("item", 0.8f);
             Item current = Worn(item.Slot);
             Item spare = item;
-            if (current == null || item.Power > current.Power)
+            if (current == null || item.Score > current.Score)
             {
                 Wear(item);
                 spare = current;
-                hud.Loot("Equipado: " + item.Name + "  (" + item.Describe() + ")", Item.ColorOf(item.Rarity));
+                hud.Loot("Equipado: " + item.Name + "  (" + item.Describe() + (item.Affixes.Count > 0 ? ", " + item.AffixText.Replace("     ", ", ") : "") + ")", Item.ColorOf(item.Rarity));
             }
             else hud.Loot("Na mochila: " + item.Name, Item.ColorOf(item.Rarity));
             if (spare == null) return;
@@ -814,7 +921,7 @@ namespace Zaron
             Gold -= Gold / 10;
             Fury = Hero.Regen > 0f ? MaxFury : 0f;
             Potions = Mathf.Max(Potions, 2);
-            powerUntil = stoneUntil = riteUntil = shoutUntil = blessUntil = 0f;
+            powerUntil = stoneUntil = riteUntil = shoutUntil = blessUntil = warUntil = 0f;
             health.ChangeMax(MaxHealthNow());
             health.Refill();
         }

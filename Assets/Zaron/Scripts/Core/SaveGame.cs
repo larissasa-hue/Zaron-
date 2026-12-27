@@ -12,6 +12,7 @@ namespace Zaron
         public string Base;
         public int Rarity;
         public int Power;
+        public List<int> Affixes = new List<int>(), Amounts = new List<int>();
     }
 
     [Serializable]
@@ -37,13 +38,14 @@ namespace Zaron
         public int Level = 1, Xp, Gold, Herbs, Shards, Potions, PowerElixirs, StoneElixirs;
         public int WeaponRank, ArmorRank, Strength, Vitality, AxeRank, WingRank, HeartRites, SapRites, House, Quick;
         public bool SecondBreath, TearRite;
+        public int[] Talents = new int[0];
         public int[] Materials = new int[0], Trophies = new int[0], Mystics = new int[0];
         public List<SavedItem> Worn = new List<SavedItem>(), Bag = new List<SavedItem>(), Chest = new List<SavedItem>();
         public List<string> Known = new List<string>();
         public List<SavedCount> Slain = new List<SavedCount>();
 
         // Mundo
-        public int City, Kills;
+        public int City, Kills, CountBest;
         public int[] Waves = new int[0];
         public bool[] BossDown = new bool[0], BossMet = new bool[0];
         public bool TameDragon, FatePending;

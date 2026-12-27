@@ -147,7 +147,7 @@ namespace Zaron
 
         void AddItem(Item item, int markup)
         {
-            Stock.Add(new Offer { Title = item.Name, Text = item.Describe(), Price = Coins(item.Value * markup), Item = item });
+            Stock.Add(new Offer { Title = item.Name, Text = item.Details(), Price = Coins(item.Value * markup), Item = item });
         }
 
         void Sell(string title, string text, int gold, Action<PlayerStats> give)

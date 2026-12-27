@@ -35,7 +35,7 @@ namespace Zaron
         Camera lens;
 
         Image healthGlobe, furyGlobe, hurt;
-        Text healthText, furyText, info, gear, title, bag, tracker, trackerNote, announce, loot, death, bossName, potionLabel, keys, powerSlot, stoneSlot, mysticSlot, use, bagButton;
+        Text healthText, furyText, info, gear, title, bag, tracker, trackerNote, announce, loot, death, trial, bossName, potionLabel, keys, powerSlot, stoneSlot, mysticSlot, use, bagButton;
         RectTransform xpFill, bossBar, bossFill, stickBase, stickKnob, useButton;
         readonly RectTransform[] buttons = new RectTransform[5];
         readonly List<Floater> floaters = new List<Floater>();
@@ -105,6 +105,7 @@ namespace Zaron
             bossFill = BarFill(bossBar, new Color(0.55f, 0.05f, 0.08f));
             bossName = Label("Nome", bossBar, 32, new Vector2(0.5f, 1f), new Vector2(0f, 28f));
 
+            trial = Label("Contagem", root, 30, top, new Vector2(0f, -130f));
             announce = Label("Anúncio", root, 64, new Vector2(0.5f, 0.74f), Vector2.zero);
             loot = Label("Loot", root, 30, new Vector2(0.5f, 0.25f), Vector2.zero);
             death = Label("Morte", root, 96, new Vector2(0.5f, 0.56f), Vector2.zero);
@@ -207,10 +208,12 @@ namespace Zaron
             xpFill.anchorMax = new Vector2(Mathf.Clamp01((float)player.Xp / player.XpToNext), 1f);
             info.text = "Nível " + player.Level + "   Ouro " + player.Gold;
             gear.text = "Dano " + player.Damage + "   Vida " + health.Max + "   Frascos " + player.Potions;
-            title.text = player.Title;
+            title.text = player.Title + (player.FreePoints > 0 ? "   +" + player.FreePoints : "");
             bagButton.text = "MOCHILA " + player.Bag.Count + "/" + PlayerStats.BagSize;
             bagButton.color = player.BagFull ? new Color(1f, 0.45f, 0.35f) : Ui.Parchment;
-            bag.text = "Flores " + player.Herbs + "    Estilhaços " + player.Shards + "\n" + game.Region.Name + (game.Region.City ? "" : ", horda " + game.Wave);
+            bag.text = "Flores " + player.Herbs + "    Estilhaços " + player.Shards + "\n" + game.Region.Name + (game.Region.City ? ", " + Places.District(player.transform.position) : game.InTrial ? "" : ", horda " + game.Wave);
+            trial.text = game.TrialText;
+            trial.color = game.TrialHurry ? new Color(1f, 0.35f, 0.25f) : new Color(0.55f, 0.80f, 1f);
             death.text = player.IsDead ? "VOCÊ CAIU" : "";
             powerSlot.text = (player.PowerElixirActive ? "ATIVO" : "FORÇA") + "\n" + player.PowerElixirs + (input.UsingTouch ? "" : "  [1]");
             stoneSlot.text = (player.StoneElixirActive ? "ATIVO" : "PEDRA") + "\n" + player.StoneElixirs + (input.UsingTouch ? "" : "  [2]");

@@ -13,6 +13,8 @@ namespace Zaron
         public float Factor = 1f;
         /// <summary>Só nos lendários.</summary>
         public bool Legend;
+        public LegendPower Power;
+        public string PowerText = "";
     }
 
     public enum MysticKind { Ember, Bell, Lantern, Stone, Horn, Candle }
@@ -75,15 +77,15 @@ namespace Zaron
 
         public static readonly ItemBase[] Legends =
         {
-            Legend(ItemSlot.Weapon, "Última Badalada", 1.10f, "Vharok a escondeu dentro do próprio sino. Quem a ergue escuta o toque."),
-            Legend(ItemSlot.Weapon, "Presa de Vhalgaroth", 1.18f, "O dente que o dragão perdeu no dia em que chorou pela primeira vez."),
-            Legend(ItemSlot.Weapon, "Sede de Areia", 1.08f, "A rainha das Dunas matou quarenta irmãos com ela e a enterrou por vergonha."),
-            Legend(ItemSlot.Armor, "Pele do Deus Forjado", 1.12f, "Uma placa de Karduun que nunca esfriou."),
-            Legend(ItemSlot.Armor, "Casca de Bramorn", 1.06f, "Cresce de novo durante a noite, um pouco mais apertada."),
-            Legend(ItemSlot.Cloth, "Passos do Vento Morto", 1.15f, "Botas que não deixam rastro nem fazem barulho."),
-            Legend(ItemSlot.Cloth, "Manto das Três Casas", 1.05f, "Costurado para um rei que nunca foi escolhido."),
-            Legend(ItemSlot.Relic, "Coração de Ysmera", 1.12f, "Ainda bate. Devagar, como a maré."),
-            Legend(ItemSlot.Relic, "Olho do Sol Negro", 1.18f, "Quem olha para dentro vê a própria morte e perde o medo dela.")
+            Legend(ItemSlot.Weapon, "Última Badalada", 1.10f, "Vharok a escondeu dentro do próprio sino. Quem a ergue escuta o toque.", LegendPower.BellToll, "a cada 8 golpes, um sino invisível toca e fere todos em volta."),
+            Legend(ItemSlot.Weapon, "Presa de Vhalgaroth", 1.18f, "O dente que o dragão perdeu no dia em que chorou pela primeira vez.", LegendPower.DragonBite, "golpes críticos explodem em fogo de dragão."),
+            Legend(ItemSlot.Weapon, "Sede de Areia", 1.08f, "A rainha das Dunas matou quarenta irmãos com ela e a enterrou por vergonha.", LegendPower.SandThirst, "mata na hora inimigos com menos de 15% da vida, menos chefes."),
+            Legend(ItemSlot.Armor, "Pele do Deus Forjado", 1.12f, "Uma placa de Karduun que nunca esfriou.", LegendPower.ForgedSkin, "quando você apanha, a armadura solta uma explosão de fogo."),
+            Legend(ItemSlot.Armor, "Casca de Bramorn", 1.06f, "Cresce de novo durante a noite, um pouco mais apertada.", LegendPower.Regrowth, "recupera 1,5% da vida por segundo."),
+            Legend(ItemSlot.Cloth, "Passos do Vento Morto", 1.15f, "Botas que não deixam rastro nem fazem barulho.", LegendPower.DeadWind, "a esquiva deixa para trás dois fantasmas que caçam."),
+            Legend(ItemSlot.Cloth, "Manto das Três Casas", 1.05f, "Costurado para um rei que nunca foi escolhido.", LegendPower.ThreeHouses, "+15% de dano, de vida e de ouro."),
+            Legend(ItemSlot.Relic, "Coração de Ysmera", 1.12f, "Ainda bate. Devagar, como a maré.", LegendPower.ColdHeart, "cada morte tem 25% de chance de congelar os inimigos em volta."),
+            Legend(ItemSlot.Relic, "Olho do Sol Negro", 1.18f, "Quem olha para dentro vê a própria morte e perde o medo dela.", LegendPower.BlackSun, "com menos de 35% da vida, você causa +60% de dano.")
         };
 
         public static readonly Mystic[] Mystics =
@@ -125,9 +127,9 @@ namespace Zaron
             return new ItemBase { Slot = slot, Name = name, Factor = factor, Text = text };
         }
 
-        static ItemBase Legend(ItemSlot slot, string name, float factor, string text)
+        static ItemBase Legend(ItemSlot slot, string name, float factor, string text, LegendPower power, string powerText)
         {
-            return new ItemBase { Slot = slot, Name = name, Factor = factor, Text = text, Legend = true };
+            return new ItemBase { Slot = slot, Name = name, Factor = factor, Text = text, Legend = true, Power = power, PowerText = powerText };
         }
     }
 }

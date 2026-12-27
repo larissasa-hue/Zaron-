@@ -21,6 +21,7 @@ namespace Zaron
         float age;
         float range = 2.6f;
         Transform icon;
+        Vector3 ground;
         bool spins = true;
 
         public static void DropGold(Vector3 position, int amount, PlayerStats player)
@@ -76,6 +77,14 @@ namespace Zaron
         {
             LootDrop drop = Create("Item", Kind.Gear, position, player);
             drop.item = item;
+            player.ShowDrop(item, position);
+            // O som diz a raridade antes de o olho achar o item.
+            Sound.PlayAt(item.Rarity == Rarity.Legendary ? "queda_lendaria" : item.Rarity >= Rarity.Runic ? "queda_rara" : "queda_item", position, item.Rarity == Rarity.Legendary ? 1f : 0.7f);
+            if (item.Rarity == Rarity.Legendary)
+            {
+                HitStop.Play(0.5f, 0.3f);
+                Effects.Pillar(position, Element.Fire, 0.9f);
+            }
             Color color = Item.ColorOf(item.Rarity);
             string model = item.Slot == ItemSlot.Weapon ? "ItemEspada" : item.Slot == ItemSlot.Armor ? "ItemCouraca" : item.Slot == ItemSlot.Cloth ? "MatCouro" : "MatEssencia";
             drop.icon = Models.Create(model, drop.transform, Vector3.up * 0.3f, 0f, 1.25f).transform;
@@ -84,10 +93,11 @@ namespace Zaron
             // Feixe de luz: mais alto quanto mais raro.
             if (item.Rarity != Rarity.Worn)
             {
-                float height = 1.2f + 1.3f * (int)item.Rarity;
+                float height = 1.2f + 1.3f * (int)item.Rarity + (item.Rarity == Rarity.Legendary ? 4f : 0f);
+                float width = item.Rarity == Rarity.Legendary ? 0.2f : 0.09f;
                 color.a = 0.35f;
                 Shapes.CreateGlow(PrimitiveType.Cylinder, "Feixe", drop.transform, Vector3.up * height,
-                    new Vector3(0.09f, height, 0.09f), color);
+                    new Vector3(width, height, width), color);
             }
         }
 
@@ -105,7 +115,10 @@ namespace Zaron
 
         void Update()
         {
+            if (age == 0f) ground = icon.localPosition;
             age += Time.deltaTime;
+            // Salta para fora do corpo e cai no lugar.
+            if (age < Delay + Time.deltaTime) icon.localPosition = ground + Vector3.up * (Mathf.Sin(Mathf.Clamp01(age / Delay) * Mathf.PI) * 1.3f);
             if (spins) icon.Rotate(0f, 90f * Time.deltaTime, 0f);
             if (kind == Kind.Potion && age > PotionLifetime)
             {

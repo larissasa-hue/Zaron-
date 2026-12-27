@@ -51,6 +51,13 @@ namespace Zaron
         float auraTimer;
         float stride;
         bool lowWarned;
+        /// <summary>Ligado durante os efeitos que nascem de um golpe, para um não disparar o outro sem fim.</summary>
+        bool echo;
+        int strikes, combo;
+        float skinReady;
+        /// <summary>Multiplica a duração e os cortes do Ciclone com o talento.</summary>
+        float SpinTime { get { return spinDuration * (stats.Rank(TalentKind.SkillExtra) > 0 ? 1.6f : 1f); } }
+        int SpinCuts { get { return spinHits + 2 * stats.Rank(TalentKind.SkillExtra); } }
 
         public void Setup(GameInput gameInput, IsoCamera gameCamera, Rig visual)
         {
@@ -59,6 +66,7 @@ namespace Zaron
             rig = visual;
             hero = stats.Hero;
             stats.GearChanged += ShowGear;
+            health.Damaged += OnHurt;
             spinRing = Effects.Arc("Ciclone", transform, 0.7f, spinRange, 320f, 0f, new Color(0.8f, 0.20f, 0.04f, 0.35f));
             spinRing.transform.localPosition = Vector3.up * 1.1f;
             spinRing.SetActive(false);
@@ -102,13 +110,13 @@ namespace Zaron
 
             bool free = action == Action.None || action == Action.Attack;
             if (input.DodgePressed && action != Action.Dodge && Time.time >= nextDodge) StartDodge(direction);
-            else if (input.SkillPressed && free && stats.SpendFury(hero.SkillCost)) StartSkill();
+            else if (input.SkillPressed && free && stats.SpendFury(stats.SkillCost)) StartSkill();
             else if (input.PowerPressed && free && stats.SpendFury(hero.PowerCost)) Begin(Action.Power);
             else if (wantsAttack && action == Action.None) StartAttack();
 
             float pace = speed * stats.SpeedFactor;
             Vector3 velocity = Vector3.zero;
-            actionTime += Time.deltaTime;
+            actionTime += Time.deltaTime * (action == Action.Dodge ? 1f : stats.HasteFactor);
             switch (action)
             {
                 case Action.None:
@@ -226,6 +234,7 @@ namespace Zaron
             Sound.Play(stats.WingRank > 0 ? "bater_asas" : "esquiva", 0.7f);
             nextDodge = Time.time + dodgeCooldown * (1f - 0.18f * stats.WingRank);
             health.Invulnerable = true;
+            if (stats.Has(LegendPower.DeadWind)) ReleaseGhosts(2);
         }
 
         void StartAttack()
@@ -252,7 +261,11 @@ namespace Zaron
             {
                 hitsDone = 1;
                 if (hero.Ranged) Shoot();
-                else if (Swing(hero.AttackRange, attackArc, 1f) > 0) stats.AddFury(furyPerHit);
+                else
+                {
+                    if (Swing(hero.AttackRange, attackArc, 1f) > 0) stats.AddFury(furyPerHit * stats.EnergyFactor);
+                    if (stats.Rank(TalentKind.AttackExtra) > 0 && ++combo % 3 == 0) Wave();
+                }
             }
             if (hero.Ranged) rig.Play(Clip.Cast, actionTime / hero.AttackDuration);
             else
@@ -261,6 +274,17 @@ namespace Zaron
                 slashTrail.SetActive(!overhead && actionTime > hero.HitMoment && actionTime < hero.HitMoment + 0.13f);
             }
             if (actionTime >= hero.AttackDuration) End();
+        }
+
+        /// <summary>Terceiro Corte: onda que corre à frente do guerreiro.</summary>
+        void Wave()
+        {
+            Vector3 center = transform.position + transform.forward * 3.2f;
+            Effects.Dust(center, 2.2f, 14);
+            Effects.Burst(center + Vector3.up * 0.4f, Element.Fire, 1.8f);
+            Sound.Play("impacto", 0.5f);
+            view.Shake(0.2f);
+            Blast(center, 2.6f, 0.9f, Element.Steel);
         }
 
         void Shoot()
@@ -274,10 +298,14 @@ namespace Zaron
                     Projectile.Launch(this, from, transform.forward, target, Element.Lightning, 21f, 1f, 0f, 120f, false);
                     break;
                 case HeroId.Priestess:
-                    Projectile.Launch(this, from, transform.forward, target, Element.Holy, 17f, 0.9f, 1.7f, 120f, false);
+                    Projectile.Launch(this, from, transform.forward, target, Element.Holy, 17f, 0.9f, stats.Rank(TalentKind.AttackExtra) > 0 ? 3f : 1.7f, 120f, false);
                     break;
                 default:
-                    Projectile.Launch(this, from, transform.forward, target, Element.Spirit, 12f, 1.15f, 0f, 420f, false);
+                    if (stats.Rank(TalentKind.AttackExtra) > 0)
+                    {
+                        for (int side = -1; side <= 1; side += 2) Projectile.Launch(this, from, Quaternion.Euler(0f, side * 16f, 0f) * transform.forward, target, Element.Spirit, 12f, 0.8f, 0f, 420f, false);
+                    }
+                    else Projectile.Launch(this, from, transform.forward, target, Element.Spirit, 12f, 1.15f, 0f, 420f, false);
                     break;
             }
         }
@@ -292,34 +320,42 @@ namespace Zaron
 
         void UpdateSpin()
         {
-            float step = spinDuration / spinHits;
-            if (hitsDone < spinHits && actionTime >= step * (hitsDone + 0.5f))
+            float step = SpinTime / SpinCuts;
+            if (hitsDone < SpinCuts && actionTime >= step * (hitsDone + 0.5f))
             {
                 hitsDone++;
-                Swing(spinRange, 360f, 0.8f);
+                Swing(spinRange, 360f, 0.8f * stats.SkillFactor);
+                Sound.PlayAny("golpe", 3, 0.5f);
             }
             rig.Play(Clip.Spin);
             rig.transform.localRotation = Quaternion.Euler(0f, actionTime * -1300f, 0f);
             spinRing.transform.localRotation = rig.transform.localRotation;
-            if (actionTime >= spinDuration) End();
+            if (actionTime >= SpinTime) End();
         }
 
         void CastSkill()
         {
             hitsDone = 1;
+            float force = stats.SkillFactor;
+            bool twice = stats.Rank(TalentKind.SkillExtra) > 0;
             switch (hero.Id)
             {
                 case HeroId.Mage:
-                    FallingSpell.Cast(this, AimPoint(), Element.Fire, 3.3f, 2.5f, 0.55f);
+                    Vector3 sky = AimPoint();
+                    FallingSpell.Cast(this, sky, Element.Fire, 3.3f, 2.5f * force, 0.55f);
+                    if (twice) FallingSpell.Cast(this, sky + new Vector3(Random.Range(-1.2f, 1.2f), 0f, Random.Range(-1.2f, 1.2f)), Element.Fire, 3.3f, 2f * force, 1f);
                     break;
                 case HeroId.Priestess:
-                    FallingSpell.Cast(this, AimPoint(), Element.Holy, 3.1f, 2.1f, 0.35f);
+                    Vector3 spot = AimPoint();
+                    FallingSpell.Cast(this, spot, Element.Holy, 3.1f, 2.1f * force, 0.35f);
+                    if (twice) FallingSpell.Cast(this, spot, Element.Holy, 3.1f, 1.7f * force, 0.8f);
                     break;
                 case HeroId.Shaman:
-                    for (int i = -2; i <= 2; i++)
+                    int half = twice ? 4 : 2;
+                    for (int i = -half; i <= half; i++)
                     {
                         Vector3 way = Quaternion.Euler(0f, i * 38f, 0f) * transform.forward;
-                        Projectile.Launch(this, transform.position + way + Vector3.up * 1.1f, way, null, Element.Spirit, 8.5f, 1.15f, 1.3f, 260f, true);
+                        Projectile.Launch(this, transform.position + way + Vector3.up * 1.1f, way, null, Element.Spirit, 8.5f, 1.15f * force, 1.3f, 260f, true);
                     }
                     break;
             }
@@ -335,7 +371,7 @@ namespace Zaron
             {
                 case HeroId.Mage:
                     Effects.Burst(center, Element.Ice, 4.6f);
-                    Blast(transform.position, 4.6f, 0.9f, Element.Ice);
+                    Blast(transform.position, 4.6f, stats.Rank(TalentKind.PowerExtra) > 0 ? 2.7f : 0.9f, Element.Ice);
                     foreach (EnemyAI enemy in EnemyAI.Snapshot())
                     {
                         if (FlatOffset(enemy).magnitude <= 4.6f + enemy.Radius) enemy.Chill(2.6f);
@@ -345,16 +381,23 @@ namespace Zaron
                     Effects.Pillar(transform.position, Element.Holy, 1.3f);
                     stats.StartBlessing();
                     stats.Heal(0.35f);
+                    if (stats.Rank(TalentKind.PowerExtra) > 0)
+                    {
+                        Effects.Burst(center, Element.Holy, 4.5f);
+                        Blast(transform.position, 4.5f, 2f, Element.Holy);
+                    }
                     break;
                 case HeroId.Shaman:
                     Effects.Burst(center, Element.Spirit, 2.6f);
                     stats.StartRite();
+                    if (stats.Rank(TalentKind.PowerExtra) > 0) ReleaseGhosts(8);
                     break;
                 default:
                     Effects.Dust(transform.position, 4.5f, 22);
                     Effects.Burst(center, Element.Fire, 1.6f);
                     view.Shake(0.5f);
                     stats.StartShout();
+                    if (stats.Rank(TalentKind.PowerExtra) > 0) stats.StartWar();
                     stats.Heal(0.12f);
                     foreach (EnemyAI enemy in EnemyAI.Snapshot())
                     {
@@ -408,10 +451,63 @@ namespace Zaron
         public void Strike(EnemyAI enemy, float power, Element element, Vector3 direction)
         {
             bool critical = Random.value < criticalChance + stats.CriticalBonus;
-            float amount = stats.Damage * power * Random.Range(0.85f, 1.15f) * (critical ? 2f : 1f);
+            float amount = stats.Damage * power * Random.Range(0.85f, 1.15f) * (critical ? stats.CriticalPower : 1f);
+            if (enemy.Elite != EliteTrait.None || enemy.Kind.SlamRadius > 0f) amount *= 1f + 0.01f * stats.Bonus(AffixKind.Hunter);
             enemy.TakeHit(Mathf.Max(1, Mathf.RoundToInt(amount)), critical, direction, element);
             if (critical) view.Shake(0.25f);
             if (hero.Id == HeroId.Priestess) stats.Heal(0.012f);
+            if (critical) HitStop.Play(0.045f, 0.05f);
+            if (!enemy.IsDead && !enemy.Kind.Boss && enemy.Health.Fraction < 0.15f && stats.Has(LegendPower.SandThirst)) enemy.TakeHit(enemy.Health.Current * 3, true, direction, element);
+            if (echo) return;
+            echo = true;
+            if (critical && stats.Has(LegendPower.DragonBite))
+            {
+                Vector3 place = enemy.transform.position;
+                Effects.Burst(place + Vector3.up * 0.6f, Element.Fire, 2f);
+                Sound.PlayAt("fogo", place, 0.6f);
+                Blast(place, 2.2f, 0.6f, Element.Fire);
+            }
+            if (stats.Has(LegendPower.BellToll) && ++strikes % 8 == 0)
+            {
+                Sound.Play("sino", 0.4f);
+                Effects.Burst(transform.position + Vector3.up * 0.6f, Element.Holy, 4.8f);
+                Blast(transform.position, 4.8f, 1.6f, Element.Holy);
+            }
+            echo = false;
+        }
+
+        /// <summary>Pele do Deus Forjado responde ao golpe, no máximo a cada 2 segundos.</summary>
+        void OnHurt(int amount)
+        {
+            if (health.IsDead || echo || Time.time < skinReady || !stats.Has(LegendPower.ForgedSkin)) return;
+            skinReady = Time.time + 2f;
+            echo = true;
+            Effects.Burst(transform.position + Vector3.up * 0.6f, Element.Fire, 3.6f);
+            Sound.Play("explosao", 0.5f);
+            Blast(transform.position, 3.8f, 1.3f, Element.Fire);
+            echo = false;
+        }
+
+        /// <summary>Espinhos: devolve parte do dano a quem bateu.</summary>
+        public void Reflect(EnemyAI enemy)
+        {
+            int thorns = stats.Bonus(AffixKind.Thorns);
+            if (thorns <= 0 || enemy.IsDead) return;
+            enemy.TakeHit(Mathf.Max(1, Mathf.RoundToInt(stats.Damage * thorns * 0.01f)), false, -enemy.transform.forward, Element.Steel);
+        }
+
+        /// <summary>Em quantos inimigos o raio salta.</summary>
+        public int ChainJumps { get { return stats.Rank(TalentKind.AttackExtra) > 0 ? 4 : 2; } }
+
+        /// <summary>Coração de Ysmera: às vezes, uma morte congela quem está perto.</summary>
+        public void OnKill(EnemyAI fallen)
+        {
+            stats.OnKill();
+            if (!stats.Has(LegendPower.ColdHeart) || Random.value > 0.25f) return;
+            Vector3 place = fallen.transform.position;
+            Effects.Burst(place + Vector3.up * 0.6f, Element.Ice, 4f);
+            Sound.PlayAt("gelo", place, 0.7f);
+            foreach (EnemyAI enemy in EnemyAI.Snapshot()) if ((enemy.transform.position - place).magnitude < 4.5f) enemy.Chill(2.5f);
         }
 
         public void ShakeView(float amount)

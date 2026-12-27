@@ -6,6 +6,9 @@ using UnityEngine;
 
 namespace Zaron
 {
+    /// <summary>Dom dos campeões, inimigos mais fortes que sempre soltam item.</summary>
+    public enum EliteTrait { None, Swift, Burning, Vampire, Armored, Split }
+
     /// <summary>Persegue o jogador, avisa que vai bater e ataca.</summary>
     [RequireComponent(typeof(CharacterController), typeof(Health))]
     public class EnemyAI : MonoBehaviour
@@ -49,6 +52,20 @@ namespace Zaron
         public bool IsDead { get { return health.IsDead; } }
         public float Radius { get { return 0.4f * Kind.Scale * Kind.Girth; } }
 
+        public EliteTrait Elite { get; private set; }
+        static readonly string[] traitNames = { "", "Veloz", "Ardente", "Sanguinário", "Blindado", "Partido" };
+        public static readonly string[] TraitTexts =
+        {
+            "", "Anda e bate mais rápido.", "Ao morrer, deixa um fogo no chão: afaste-se.", "Recupera vida quando acerta você.", "Recebe 40% menos dano.", "Ao morrer, vira dois."
+        };
+        static readonly Color[] traitColors =
+        {
+            Color.white, new Color(0.95f, 0.85f, 0.25f), new Color(1f, 0.32f, 0.06f), new Color(0.80f, 0.05f, 0.12f), new Color(0.45f, 0.60f, 0.85f), new Color(0.55f, 0.25f, 0.90f)
+        };
+        public static string TraitName(EliteTrait trait) { return traitNames[(int)trait]; }
+        public string Title { get { return Elite == EliteTrait.None ? Kind.Title : Kind.Title + " " + traitNames[(int)Elite]; } }
+
+        public event Action<EnemyAI> Struck;
         public event Action<EnemyAI, int, bool> Hit;
         public event Action<EnemyAI> Killed;
         public event Action Slammed;
@@ -69,6 +86,10 @@ namespace Zaron
         float chillUntil;
         bool chilled;
         System.Action special;
+        // Último golpe recebido: decide como o corpo cai.
+        Vector3 blow;
+        bool heavyBlow;
+        bool shattered;
 
         public void Setup(EnemyKind kind, int power, Health player, Rig visual)
         {
@@ -100,6 +121,15 @@ namespace Zaron
             }
         }
 
+        /// <summary>Vira campeão: círculo colorido no chão e um dom.</summary>
+        public void Promote(EliteTrait trait)
+        {
+            Elite = trait;
+            Color color = traitColors[(int)trait];
+            color.a = 0.75f;
+            Effects.Disc("Campeão", transform, 0.95f * Kind.Girth, color).transform.localPosition = Vector3.up * 0.09f;
+        }
+
         void Awake()
         {
             body = GetComponent<CharacterController>();
@@ -124,6 +154,7 @@ namespace Zaron
                     rig.Flash(state == State.Windup ? WindupColor : Color.black, state == State.Windup);
                 }
             }
+            if (Elite == EliteTrait.Swift) pace *= 1.4f;
             rig.Pace = pace;
             stateTime += Time.deltaTime * pace;
 
@@ -136,11 +167,21 @@ namespace Zaron
             switch (state)
             {
                 case State.Dead:
+                    // O corpo é jogado na direção do golpe e escorrega até parar.
+                    if (push.sqrMagnitude > 0.01f)
+                    {
+                        float edge = Places.HalfSize;
+                        Vector3 place = transform.position + push * Time.deltaTime;
+                        place.x = Mathf.Clamp(place.x, -edge, edge);
+                        place.z = Mathf.Clamp(place.z, -edge, edge);
+                        transform.position = place;
+                        push = Vector3.MoveTowards(push, Vector3.zero, 16f * Time.deltaTime);
+                    }
                     float fall = Mathf.Clamp01(stateTime / 0.4f);
                     // Quem anda em quatro patas tomba de lado.
                     figure.localRotation = Kind.Style == RigStyle.Dragon ? Quaternion.Euler(0f, 0f, 80f * fall * fall) : Quaternion.Euler(-86f * fall * fall, 0f, 0f);
                     figure.localPosition = Vector3.up * (0.12f * fall - 0.6f * Mathf.Clamp01(stateTime - DeathTime + 1f));
-                    if (stateTime >= DeathTime) Destroy(gameObject);
+                    if (stateTime >= (shattered ? 1f : DeathTime)) Destroy(gameObject);
                     return;
 
                 case State.Rise: // sai do chão
@@ -180,6 +221,8 @@ namespace Zaron
                     break;
             }
 
+            // Pode ter morrido agora, no próprio golpe, pelos espinhos ou pela armadura do jogador.
+            if (state == State.Dead) return;
             rig.Speed = velocity.magnitude;
             push = Vector3.MoveTowards(push, Vector3.zero, 30f * Time.deltaTime);
             body.Move((velocity * pace + push + Vector3.down * 5f) * Time.deltaTime);
@@ -232,7 +275,11 @@ namespace Zaron
                 ? distance <= Kind.SlamRadius
                 : distance <= Kind.AttackRange + 0.4f && Vector3.Angle(transform.forward, toPlayer) < 70f;
             Enter(State.Recover);
-            if (reached) target.TakeDamage(damage);
+            if (reached && target.TakeDamage(damage))
+            {
+                if (Elite == EliteTrait.Vampire) health.Heal(Mathf.CeilToInt(health.Max * 0.12f));
+                if (Struck != null) Struck(this);
+            }
             if (!slam) return;
             Sound.PlayAt("impacto", transform.position, 0.8f);
             Effects.Dust(transform.position + transform.forward * (1.2f * Kind.Scale), Kind.SlamRadius, 26);
@@ -241,6 +288,10 @@ namespace Zaron
 
         public void TakeHit(int amount, bool critical, Vector3 direction, Element element)
         {
+            if (Elite == EliteTrait.Armored) amount = Mathf.Max(1, Mathf.RoundToInt(amount * 0.6f));
+            blow = direction;
+            // Despedaça com crítico, com muito dano sobrando ou congelado.
+            heavyBlow = critical || amount > health.Max * 0.8f || chilled && Time.time < chillUntil;
             if (!health.TakeDamage(amount)) return;
             if (Hit != null) Hit(this, amount, critical);
             if (critical) Sound.PlayAt("critico", transform.position, 0.7f);
@@ -292,6 +343,19 @@ namespace Zaron
             body.enabled = false;
             Sound.PlayAt(Kind.Voice == "chefe" ? "chefe" : Kind.Voice == "dragao" ? "dragao_choro" : Kind.Voice + "_morte", transform.position, Kind.Boss ? 1f : 0.6f);
             Enter(State.Dead);
+            push = blow * (heavyBlow ? 9f : 5f) / Kind.Scale;
+            // Só os pequenos se despedaçam: o corpo some e os pedaços voam.
+            shattered = heavyBlow && Kind.SlamRadius <= 0f;
+            if (shattered)
+            {
+                figure.gameObject.SetActive(false);
+                bool frozen = chilled && Time.time < chillUntil;
+                Fragment.Burst(transform.position, blow, Kind.Scale, frozen);
+                Effects.Blood(transform.position + Vector3.up * Kind.Scale, blow, frozen ? 0.4f : 2f);
+                Sound.PlayAt(frozen ? "gelo" : "despedacar", transform.position, 0.7f);
+            }
+            if (Kind.Boss) HitStop.Play(1.1f, 0.25f);
+            else if (Kind.SlamRadius > 0f || Elite != EliteTrait.None) HitStop.Play(0.09f, 0.08f);
             Effects.Stain(transform.position - transform.forward * Kind.Scale, 2.2f * Kind.Scale);
             if (Killed != null) Killed(this);
         }

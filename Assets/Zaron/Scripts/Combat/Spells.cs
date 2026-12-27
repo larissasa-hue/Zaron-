@@ -73,13 +73,13 @@ namespace Zaron
             Destroy(gameObject);
         }
 
-        /// <summary>O raio salta para até dois inimigos próximos.</summary>
+        /// <summary>O raio salta para os inimigos próximos.</summary>
         void Chain(EnemyAI from)
         {
             int jumps = 0;
             foreach (EnemyAI enemy in EnemyAI.Snapshot())
             {
-                if (jumps == 2) return;
+                if (jumps == owner.ChainJumps) return;
                 if (enemy == from || enemy.IsDead) continue;
                 Vector3 offset = enemy.transform.position - from.transform.position;
                 if (offset.magnitude > 4.5f) continue;

@@ -13,6 +13,8 @@ namespace Zaron
         const int IgnoreRaycastLayer = 2;
         const int BossEvery = 5;
         const float SaveEvery = 20f;
+        public const int TrialTime = 180;
+        const float TrialGoal = 100f;
 
         public float timeBetweenWaves = 4f;
         public float respawnDelay = 3f;
@@ -50,6 +52,30 @@ namespace Zaron
         float respawnAt;
         bool waveRunning;
 
+        // A Contagem de Zaron: o desafio sem fim.
+        public int TrialBest { get; private set; }
+        public bool TrialOpen { get { return IsDown(EnemyKind.Karduun); } }
+        public bool InTrial { get; private set; }
+        public bool TrialHurry { get { return InTrial && !trialWon && trialLeft < 30f; } }
+        int trialLevel;
+        float trialLeft, trialPoints, nextPack;
+        bool trialWon;
+
+        public string TrialText
+        {
+            get
+            {
+                if (!InTrial) return "";
+                if (trialWon) return "CONTAGEM " + trialLevel + " VENCIDA";
+                int seconds = Mathf.Max(0, Mathf.CeilToInt(trialLeft));
+                string goal = Boss != null ? "derrote o guardião" : Mathf.Min(100, Mathf.FloorToInt(trialPoints)) + "%";
+                return "CONTAGEM " + trialLevel + "     " + seconds / 60 + ":" + (seconds % 60).ToString("00") + "     " + goal;
+            }
+        }
+
+        /// <summary>Quanto os inimigos cresceram: lugar e horda, ou nível da Contagem.</summary>
+        float Growth { get { return InTrial ? 7f + 1.3f * trialLevel : Region.Danger + Mathf.Max(0, Wave - 1); } }
+
         void Awake()
         {
             Application.targetFrameRate = 60;
@@ -60,6 +86,7 @@ namespace Zaron
             Effects.Create(view.Lens);
             Sound.Create(view.transform);
             Barks.Reset();
+            HitStop.Reset();
             Places.TameDragon = false;
             Region = lastCity = Region.All[0];
             PlayPlace();
@@ -102,6 +129,7 @@ namespace Zaron
             SaveData.Copy(data.BossDown, bossDown);
             SaveData.Copy(data.BossMet, bossMet);
             Kills = data.Kills;
+            TrialBest = data.CountBest;
             fatePending = data.FatePending;
             Places.TameDragon = data.TameDragon;
             Region city = Region.All[Mathf.Clamp(data.City, 0, Region.All.Length - 1)];
@@ -120,6 +148,7 @@ namespace Zaron
             Quests.Save(data);
             data.City = (int)lastCity.Id;
             data.Kills = Kills;
+            data.CountBest = TrialBest;
             data.Waves = (int[])waves.Clone();
             // Horda pela metade não conta: na volta ela começa inteira.
             if (waveRunning) data.Waves[(int)Region.Id] = Mathf.Max(0, Wave - 1);
@@ -146,6 +175,7 @@ namespace Zaron
 
         void Update()
         {
+            HitStop.Tick();
             if (player == null) return;
             if (Time.unscaledTime >= nextSave) Save();
             if (talk.IsOpen) return;
@@ -176,6 +206,12 @@ namespace Zaron
                 return;
             }
 
+            if (InTrial)
+            {
+                RunTrial();
+                return;
+            }
+
             if (waveRunning && EnemyAI.Alive.Count == 0)
             {
                 waveRunning = false;
@@ -189,7 +225,10 @@ namespace Zaron
         public void OpenMenu(string tab)
         {
             if (stats.IsDead) return;
-            if (tab.StartsWith("ESTRADA:")) Walk(Region.All[int.Parse(tab.Substring(8))]);
+            if (tab == "FONTE") Wish();
+            else if (tab == "VOLTAR") Travel(lastCity);
+            else if (tab.StartsWith("CONTAGEM:")) StartTrial(int.Parse(tab.Substring(9)));
+            else if (tab.StartsWith("ESTRADA:")) Walk(Region.All[int.Parse(tab.Substring(8))]);
             else if (tab.StartsWith("FALA:")) Speak(tab.Substring(5));
             else journal.Open(tab);
         }
@@ -201,6 +240,9 @@ namespace Zaron
             else if (who == "BARDO") line = Dialogues.Bard(this);
             else if (who == "CARAVANA") line = Dialogues.Caravan(this);
             else if (who == "DRAGÃO") line = Dialogues.Mount(this);
+            else if (who == "CAPITÃO") line = Dialogues.Captain(this);
+            else if (who == "IRMÃ") line = Dialogues.Sister(this);
+            else if (who == "VIÚVA") line = Dialogues.Widow(this);
             else if (who.StartsWith("CASA")) line = Dialogues.Noble(int.Parse(who.Substring(4)), this);
             else line = Dialogues.Merchant(int.Parse(who), this);
             talk.Open(line);
@@ -213,6 +255,106 @@ namespace Zaron
             gossipAt = Time.time + Random.Range(9f, 15f);
             Walker first = Walker.Near(player.transform.position, null), second = first == null ? null : Walker.Near(player.transform.position, first);
             if (second != null) first.Chat(second, hud);
+        }
+
+        /// <summary>Fonte dos Desejos: 25 de ouro por um presente sorteado.</summary>
+        void Wish()
+        {
+            if (!stats.TryPay(new Recipe("", 25, 0, 0, -1, 0)))
+            {
+                stats.Warn("A fonte pede 25 de ouro.");
+                return;
+            }
+            Sound.Play("moeda");
+            Effects.Pillar(player.transform.position, Element.Ice, 0.7f);
+            float roll = Random.value;
+            if (roll < 0.30f) { stats.Embolden(120f); stats.Speak("Força. A água sabia."); }
+            else if (roll < 0.55f) { stats.LightCandle(); stats.Speak("Sinto sorte no ar."); }
+            else if (roll < 0.75f) { stats.BuyHerbs(3); stats.Speak("Flores boiaram até a borda."); }
+            else if (roll < 0.90f) { stats.AddGold(60); stats.Speak("Ela devolveu mais do que levou!"); }
+            else if (roll < 0.97f) { stats.GiveMystic((MysticKind)Random.Range(0, Catalog.Mystics.Length), 1); stats.Speak("Tem alguma coisa brilhando no fundo."); }
+            else stats.TakeItem(Item.Roll(stats.Level + 1, 6f));
+        }
+
+        // ---------- a Contagem de Zaron ----------
+
+        public void StartTrial(int level)
+        {
+            if (!TrialOpen || level < 1 || level > TrialBest + 1) return;
+            Region arena;
+            do arena = Region.All[Random.Range(0, Region.All.Length)]; while (arena.City || !IsOpen(arena));
+            Travel(arena);
+            InTrial = true;
+            trialWon = false;
+            trialLevel = level;
+            trialLeft = TrialTime;
+            trialPoints = 0f;
+            nextPack = Time.time + 2f;
+            Sound.Play("contagem");
+            hud.Announce("CONTAGEM " + level, new Color(0.55f, 0.80f, 1f));
+        }
+
+        static EnemyKind AnyKind(System.Func<Region, EnemyKind> pick, System.Predicate<Region> open)
+        {
+            List<Region> wild = new List<Region>();
+            foreach (Region region in Region.All) if (!region.City && open(region)) wild.Add(region);
+            return pick(wild[Random.Range(0, wild.Count)]);
+        }
+
+        void RunTrial()
+        {
+            if (trialWon) return;
+            trialLeft -= Time.deltaTime;
+            if (trialLeft <= 0f)
+            {
+                Travel(lastCity);
+                Sound.Play("sino", 0.6f);
+                hud.Announce("A CONTA FECHOU SEM VOCÊ", new Color(0.85f, 0.2f, 0.15f));
+                return;
+            }
+            if (trialPoints >= TrialGoal)
+            {
+                if (Boss != null) return;
+                Boss = Spawn(AnyKind(delegate(Region region) { return region.Boss; }, IsOpen), 0f, EliteTrait.None);
+                view.Shake(0.6f);
+                Sound.Music("musica_chefe");
+                hud.Announce(Boss.Kind.Name, new Color(0.65f, 0.85f, 1f));
+                return;
+            }
+            if (Time.time < nextPack || EnemyAI.Alive.Count > 14) return;
+            nextPack = Time.time + 1.4f;
+            // Um bando chega junto, vindo do mesmo lado.
+            float side = Random.Range(0f, 360f);
+            EnemyKind small = AnyKind(delegate(Region region) { return region.Small; }, IsOpen);
+            for (int i = 0; i < 6; i++) Spawn(small, side + i * 9f, Random.value < 0.08f ? AnyTrait() : EliteTrait.None);
+            if (Random.value < 0.5f) Spawn(AnyKind(delegate(Region region) { return region.Large; }, IsOpen), side - 12f, Random.value < 0.2f ? AnyTrait() : EliteTrait.None);
+        }
+
+        static EliteTrait AnyTrait() { return (EliteTrait)Random.Range(1, 6); }
+
+        void WinTrial(Vector3 place)
+        {
+            trialWon = true;
+            Boss = null;
+            ClearEnemies();
+            TrialBest = Mathf.Max(TrialBest, trialLevel);
+            Quests.Report(Goal.Count, trialLevel);
+            Sound.Play("missao");
+            hud.Announce("CONTAGEM " + trialLevel + " VENCIDA", new Color(1f, 0.8f, 0.35f));
+            stats.Reward(80 + 45 * trialLevel, 0, 2 + trialLevel / 3, 150 + 60 * trialLevel);
+            for (int i = 0; i < 4; i++) LootDrop.DropItem(place + Scatter(), Item.Roll(stats.Level + 1, (3f + 0.4f * trialLevel) * stats.LuckFactor), stats);
+            if (Random.value < 0.25f + 0.03f * trialLevel) LootDrop.DropItem(place + Scatter(), Item.Legend(stats.Level + 1 + trialLevel / 3), stats);
+            if (trialLevel % 5 == 0) LootDrop.DropMaterial(place + Scatter(), MaterialKind.Tear, 1, stats);
+            Vector3 center = Arrival;
+            Exit(center + new Vector3(-2.6f, 0f, 2f), "Continuar: Contagem " + (trialLevel + 1), "CONTAGEM:" + (trialLevel + 1), new Color(0.6f, 0.35f, 0.1f, 0.7f));
+            Exit(center + new Vector3(2.6f, 0f, 2f), "Voltar para " + lastCity.Name, "VOLTAR", new Color(0.10f, 0.32f, 0.70f, 0.7f));
+            Save();
+        }
+
+        void Exit(Vector3 place, string label, string tab, Color color)
+        {
+            Effects.Disc("Saída", Places.Root, 1.5f, color).transform.localPosition = place + Vector3.up * 0.08f;
+            Interactable.Place(Places.Root, place, 1.9f, label, delegate { OpenMenu(tab); });
         }
 
         void PlayPlace()
@@ -311,7 +453,7 @@ namespace Zaron
                     Travel(lastCity);
                     break;
                 case MysticKind.Horn:
-                    if (Region.City || Boss != null) { stats.Warn(Region.City ? "Aqui não há chefe para chamar." : "Ele já está aqui."); return; }
+                    if (Region.City || Boss != null || InTrial) { stats.Warn(Region.City ? "Aqui não há chefe para chamar." : "Ele já está aqui."); return; }
                     ClearEnemies();
                     Wave = (waveRunning ? Wave - 1 : Wave) / BossEvery * BossEvery + BossEvery - 1;
                     waveRunning = false;
@@ -344,6 +486,7 @@ namespace Zaron
         /// <summary>Teletransporte: troca o cenário e leva o jogador para a entrada do lugar.</summary>
         public void Travel(Region destination)
         {
+            InTrial = false;
             ClearEnemies();
             // Quem sai no meio de uma horda a encontra inteira na volta.
             if (waveRunning) Wave = Mathf.Max(0, Wave - 1);
@@ -403,10 +546,12 @@ namespace Zaron
             int small = bossWave ? 5 : Mathf.Min(4 + Wave, 14);
             int large = bossWave ? 0 : Mathf.Min((Wave + Region.Danger / 2) / 2, 3);
             int total = small + large;
-            for (int i = 0; i < total; i++) Spawn(i < large ? Region.Large : Region.Small, 360f / total * i);
+            // A partir da segunda horda, às vezes um deles é campeão.
+            int champion = Wave >= 2 && !bossWave && Random.value < 0.35f + 0.04f * Wave ? Random.Range(0, total) : -1;
+            for (int i = 0; i < total; i++) Spawn(i < large ? Region.Large : Region.Small, 360f / total * i, i == champion ? AnyTrait() : EliteTrait.None);
             if (bossWave)
             {
-                Boss = Spawn(Region.Boss, 0f);
+                Boss = Spawn(Region.Boss, 0f, EliteTrait.None);
                 view.Shake(0.6f);
                 hud.Announce(Region.Boss.Name, new Color(0.65f, 0.85f, 1f));
                 Sound.Music("musica_chefe");
@@ -448,7 +593,8 @@ namespace Zaron
         void Restart()
         {
             ClearEnemies();
-            if (!Region.City) Wave = Mathf.Max(0, Wave - 1);
+            if (InTrial) trialLeft -= 10f;
+            else if (!Region.City) Wave = Mathf.Max(0, Wave - 1);
             waveRunning = false;
             nextWaveAt = Time.time + 2f;
             player.Respawn(Arrival);
@@ -462,6 +608,9 @@ namespace Zaron
             lens.clearFlags = CameraClearFlags.SolidColor;
             lens.backgroundColor = new Color(0.012f, 0.010f, 0.018f);
             lens.fieldOfView = 35f;
+            // Perto e longe justos dão mais precisão à profundidade, usada na sombra de contato.
+            lens.nearClipPlane = 1f;
+            lens.farClipPlane = 120f;
             lens.allowHDR = true;
             item.AddComponent<AudioListener>();
             item.AddComponent<FilmLook>();
@@ -502,7 +651,7 @@ namespace Zaron
             light.renderMode = LightRenderMode.ForcePixel;
         }
 
-        EnemyAI Spawn(EnemyKind kind, float angle)
+        EnemyAI Spawn(EnemyKind kind, float angle, EliteTrait trait)
         {
             // Sai do chão em volta do jogador, sem passar das paredes.
             Vector3 offset = Quaternion.Euler(0f, angle + Random.Range(-15f, 15f), 0f) * Vector3.forward * Random.Range(8f, 11f);
@@ -512,15 +661,28 @@ namespace Zaron
             position.z = Mathf.Clamp(position.z, -limit, limit - 2f);
             position.y = 0f;
 
-            float growth = Region.Danger + Mathf.Max(0, Wave - 1);
-            GameObject root = CreateBody(kind.Name, position, kind.Scale);
+            return SpawnAt(kind, position, trait);
+        }
+
+        EnemyAI SpawnAt(EnemyKind kind, Vector3 position, EliteTrait trait)
+        {
+            bool elite = trait != EliteTrait.None;
+            float growth = Growth, extra = InTrial ? Mathf.Pow(1.05f, trialLevel) : 1f;
+            float scale = kind.Scale * (elite ? 1.2f : 1f);
+            GameObject root = CreateBody(kind.Name, position, scale);
             Rig rig = Models.CreateRig(kind.Model, root.transform, kind.Style);
-            Effects.Dust(position, 0.8f * kind.Scale, 7);
-            root.AddComponent<Health>().Setup(Mathf.RoundToInt(kind.Health * (1f + 0.34f * growth)));
+            Effects.Dust(position, 0.8f * scale, 7);
+            root.AddComponent<Health>().Setup(Mathf.RoundToInt(kind.Health * (1f + 0.34f * growth) * extra * (elite ? 2.6f : 1f)));
 
             EnemyAI enemy = root.AddComponent<EnemyAI>();
-            int power = Mathf.RoundToInt(kind.Damage * (1f + 0.22f * growth));
+            int power = Mathf.RoundToInt(kind.Damage * (1f + 0.22f * growth) * extra * (elite ? 1.2f : 1f));
             enemy.Setup(kind, power, stats.Health, rig);
+            if (elite)
+            {
+                enemy.Promote(trait);
+                hud.Loot("Campeão: " + enemy.Title, new Color(1f, 0.6f, 0.35f));
+            }
+            enemy.Struck += player.Reflect;
             if (kind.Boss) root.AddComponent<BossBrain>().Setup(enemy, stats, power, CallHelp);
             enemy.Hit += OnEnemyHit;
             enemy.Killed += OnEnemyKilled;
@@ -531,7 +693,7 @@ namespace Zaron
         /// <summary>Reforço chamado por um chefe.</summary>
         void CallHelp(Vector3 around)
         {
-            Spawn(Region.Small, Random.Range(0f, 360f));
+            Spawn(Region.Small, Random.Range(0f, 360f), EliteTrait.None);
         }
 
         static GameObject CreateBody(string name, Vector3 position, float scale)
@@ -561,12 +723,16 @@ namespace Zaron
             int slain;
             stats.Slain.TryGetValue(kind.Name, out slain);
             stats.Slain[kind.Name] = slain + 1;
-            stats.AddXp(Mathf.RoundToInt(kind.Xp * (1f + 0.12f * (Region.Danger + Wave - 1))));
+            stats.AddXp(Mathf.RoundToInt(kind.Xp * (1f + 0.12f * Growth) * (enemy.Elite != EliteTrait.None ? 2.5f : 1f)));
+            player.OnKill(enemy);
 
             Vector3 position = enemy.transform.position;
+            if (enemy.Elite != EliteTrait.None) OnChampionKilled(enemy, position);
             if (Random.value < 0.6f || kind.SlamRadius > 0f) LootDrop.DropGold(position + Scatter(), Random.Range(3, 8) + kind.Xp / 4 + Wave, stats);
             if (Random.value < (kind.SlamRadius > 0f ? 0.35f : 0.08f)) LootDrop.DropPotion(position + Scatter(), stats);
             int items = kind.Boss ? 4 : 1;
+            // O primeiro encontro com cada chefe sempre rende um lendário.
+            if (kind.Boss && !bossDown[kind.Index]) LootDrop.DropItem(position + Scatter(), Item.Legend(stats.Level), stats);
             for (int i = 0; i < items; i++)
             {
                 if (Random.value < kind.ItemChance) LootDrop.DropItem(position + Scatter(), Item.Roll(stats.Level, kind.Luck * stats.LuckFactor), stats);
@@ -593,11 +759,19 @@ namespace Zaron
             {
                 if (Random.value < shardChance) LootDrop.DropShard(position + Scatter(), stats, false);
             }
+            if (InTrial) trialPoints += (kind.SlamRadius > 0f ? 5f : 1.6f) * (enemy.Elite != EliteTrait.None ? 3f : 1f);
             Quests.Report(kind.SlamRadius > 0f ? Goal.Penitent : Goal.Hollow, kind.Boss ? 0 : 1);
 
             if (kind.Boss)
             {
                 Boss = null;
+                if (InTrial)
+                {
+                    stats.AddTrophy(kind.Index, 1);
+                    view.Shake(0.9f);
+                    WinTrial(position);
+                    return;
+                }
                 bool first = !bossDown[kind.Index];
                 bossDown[kind.Index] = true;
                 stats.AddTrophy(kind.Index, 2);
@@ -620,6 +794,15 @@ namespace Zaron
                 hud.Announce(kind.DeathText, new Color(1f, 0.8f, 0.35f));
                 Save();
             }
+        }
+
+        /// <summary>Campeões sempre soltam um item bom, e alguns deixam uma última surpresa.</summary>
+        void OnChampionKilled(EnemyAI enemy, Vector3 position)
+        {
+            LootDrop.DropItem(position + Scatter(), Item.Roll(stats.Level, Mathf.Max(2.2f, enemy.Kind.Luck * 1.8f) * stats.LuckFactor), stats);
+            if (enemy.Elite == EliteTrait.Burning) HostileBlast.Cast(position, 2.6f, 1.1f, Mathf.RoundToInt(enemy.Kind.Damage * (1f + 0.22f * Growth)), stats);
+            if (enemy.Elite != EliteTrait.Split) return;
+            for (int side = -1; side <= 1; side += 2) SpawnAt(enemy.Kind, position + Vector3.right * (0.9f * side), EliteTrait.None);
         }
 
         static Vector3 Scatter()

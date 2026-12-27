@@ -23,6 +23,8 @@ namespace Zaron
         public EnemyKind Small, Large, Boss;
         public Color Sky, Ambient, Mist;
         public float SkyStrength;
+        /// <summary>Chão molhado, de 0 a 1: poças, umidade e reflexo das luzes.</summary>
+        public float Wet;
         public string Music = "musica_campo", Ambience = "amb_vento";
 
         /// <summary>Estradas do mapa. Dá para ir a pé de uma ponta à outra.</summary>
@@ -49,27 +51,27 @@ namespace Zaron
         {
             new Region
             {
-                Id = RegionId.Valdrea, Name = "Valdréa", City = true, MapPoint = new Vector2(0.488f, 0.586f),
+                Id = RegionId.Valdrea, Wet = 0.85f, Name = "Valdréa", City = true, MapPoint = new Vector2(0.488f, 0.586f),
                 Text = "Cidade das lamparinas. Forja, alquimia, rituais e portal.",
                 Sky = new Color(0.55f, 0.62f, 0.90f), SkyStrength = 0.72f, Ambient = new Color(0.16f, 0.16f, 0.21f), Mist = new Color(0.06f, 0.06f, 0.08f, 0.14f), Music = "musica_cidade"
             },
             new Region
             {
-                Id = RegionId.Orvhal, Name = "Catedral de Orvhal", MapPoint = new Vector2(0.322f, 0.430f),
+                Id = RegionId.Orvhal, Wet = 0.4f, Name = "Catedral de Orvhal", MapPoint = new Vector2(0.322f, 0.430f),
                 Text = "Ruínas onde o sino ainda toca. Chefe: Vharok, o Sino Partido.",
                 Small = EnemyKind.Hollow, Large = EnemyKind.Penitent, Boss = EnemyKind.Vharok,
                 Sky = new Color(0.50f, 0.62f, 0.95f), SkyStrength = 0.75f, Ambient = new Color(0.13f, 0.14f, 0.20f), Mist = new Color(0.05f, 0.065f, 0.10f, 0.20f)
             },
             new Region
             {
-                Id = RegionId.Swamp, Name = "Brejo de Lamúria", MapPoint = new Vector2(0.254f, 0.771f), LockedBy = 0, Danger = 3,
+                Id = RegionId.Swamp, Wet = 1f, Name = "Brejo de Lamúria", MapPoint = new Vector2(0.254f, 0.771f), LockedBy = 0, Danger = 3,
                 Text = "Lodo, menires e cantos na água. Chefe: Ysmera, a Mãe Afogada.",
                 Small = EnemyKind.Drowned, Large = EnemyKind.Mirebound, Boss = EnemyKind.Ysmera,
                 Sky = new Color(0.45f, 0.80f, 0.68f), SkyStrength = 0.68f, Ambient = new Color(0.11f, 0.16f, 0.15f), Mist = new Color(0.05f, 0.11f, 0.085f, 0.30f), Ambience = "amb_brejo"
             },
             new Region
             {
-                Id = RegionId.Nevhara, Name = "Nevhara", City = true, MapPoint = new Vector2(0.684f, 0.322f), LockedBy = 0,
+                Id = RegionId.Nevhara, Wet = 0.35f, Name = "Nevhara", City = true, MapPoint = new Vector2(0.684f, 0.322f), LockedBy = 0,
                 Text = "Cidade da neve eterna, no pé das montanhas do norte.",
                 Sky = new Color(0.62f, 0.74f, 1f), SkyStrength = 0.70f, Ambient = new Color(0.17f, 0.19f, 0.26f), Mist = new Color(0.09f, 0.11f, 0.15f, 0.18f), Music = "musica_neve"
             },
@@ -82,7 +84,7 @@ namespace Zaron
             },
             new Region
             {
-                Id = RegionId.Forest, Name = "Bosque de Brumeth", MapPoint = new Vector2(0.439f, 0.229f), LockedBy = 0, Danger = 2,
+                Id = RegionId.Forest, Wet = 0.6f, Name = "Bosque de Brumeth", MapPoint = new Vector2(0.439f, 0.229f), LockedBy = 0, Danger = 2,
                 Text = "Pinheiros velhos e raízes que andam. Chefe: Bramorn, o Galho Faminto.",
                 Small = EnemyKind.Rootling, Large = EnemyKind.Barkhide, Boss = EnemyKind.Bramorn,
                 Sky = new Color(0.62f, 0.78f, 0.88f), SkyStrength = 0.95f, Ambient = new Color(0.18f, 0.22f, 0.20f), Mist = new Color(0.07f, 0.10f, 0.08f, 0.28f)
@@ -96,13 +98,13 @@ namespace Zaron
             },
             new Region
             {
-                Id = RegionId.Azhkar, Name = "Azhkar", City = true, MapPoint = new Vector2(0.864f, 0.459f), LockedBy = 2,
+                Id = RegionId.Azhkar, Wet = 0.55f, Name = "Azhkar", City = true, MapPoint = new Vector2(0.864f, 0.459f), LockedBy = 2,
                 Text = "O reino dos dragões. Três casas brigam pelo Trono de Escamas.",
                 Sky = new Color(1f, 0.74f, 0.56f), SkyStrength = 0.72f, Ambient = new Color(0.20f, 0.15f, 0.17f), Mist = new Color(0.11f, 0.07f, 0.06f, 0.16f), Music = "musica_reino"
             },
             new Region
             {
-                Id = RegionId.Nest, Name = "Ninho de Vhalgaroth", MapPoint = new Vector2(0.859f, 0.229f), LockedBy = 2, Danger = 8,
+                Id = RegionId.Nest, Wet = 0.1f, Name = "Ninho de Vhalgaroth", MapPoint = new Vector2(0.859f, 0.229f), LockedBy = 2, Danger = 8,
                 Text = "Onde nascem as Lágrimas de Dragão. Chefe: Vhalgaroth, o Último Pranto.",
                 Small = EnemyKind.Ashsworn, Large = EnemyKind.Brood, Boss = EnemyKind.Vhalgaroth,
                 Sky = new Color(1f, 0.60f, 0.48f), SkyStrength = 0.70f, Ambient = new Color(0.19f, 0.13f, 0.14f), Mist = new Color(0.13f, 0.06f, 0.05f, 0.22f), Music = "musica_reino", Ambience = "amb_fogo"

@@ -45,8 +45,14 @@ namespace Zaron
             moon.intensity = region.SkyStrength;
             moon.shadows = LightShadows.Soft;
 
-            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-            RenderSettings.ambientLight = region.Ambient;
+            // Luz do ambiente em três alturas: céu frio, horizonte neutro e chão devolvendo cor quente.
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = region.Ambient * 1.35f;
+            RenderSettings.ambientEquatorColor = region.Ambient * 0.85f;
+            RenderSettings.ambientGroundColor = Color.Lerp(region.Ambient, new Color(0.20f, 0.13f, 0.08f), 0.5f) * 0.6f;
+            Shader.SetGlobalFloat("_ZaronWet", region.Wet);
+            FilmLook.Haze = 0.006f + 0.05f * region.Mist.a;
+            FilmLook.HazeColor = region.Mist;
             RenderSettings.defaultReflectionMode = UnityEngine.Rendering.DefaultReflectionMode.Custom;
             if (reflection == null) reflection = NightReflection();
             RenderSettings.customReflectionTexture = reflection;
@@ -75,7 +81,7 @@ namespace Zaron
         {
             if (region.City)
             {
-                Vector3[] gates = { new Vector3(-24f, 0f, -6f), new Vector3(-24f, 0f, -24f), new Vector3(-10f, 0f, -24.3f), new Vector3(1f, 0f, -24.3f), new Vector3(11.8f, 0f, -24f) };
+                Vector3[] gates = { new Vector3(-67.5f, 0f, -6f), new Vector3(-67.5f, 0f, -24f), new Vector3(-34f, 0f, -45.6f), new Vector3(-10f, 0f, -45.6f), new Vector3(11f, 0f, -45.6f) };
                 return gates[index % gates.Length];
             }
             float edge = region.Id == RegionId.Orvhal ? 15.6f : 23f;
@@ -114,18 +120,22 @@ namespace Zaron
             Limits(world, -half, half);
         }
 
-        /// <summary>Paredes invisíveis de um quadrado que vai de min a max nos dois eixos.</summary>
         static void Limits(Transform world, float min, float max)
         {
-            HalfSize = Mathf.Max(-min, max);
-            float middle = (min + max) * 0.5f, size = max - min;
-            Block(world, new Vector3(middle, -0.5f, middle), new Vector3(90f, 1f, 90f));
-            Block(world, new Vector3(middle, 3f, max + 0.4f), new Vector3(size + 2f, 6f, 1f));
-            Block(world, new Vector3(middle, 3f, min - 0.4f), new Vector3(size + 2f, 6f, 1f));
-            Block(world, new Vector3(max + 0.4f, 3f, middle), new Vector3(1f, 6f, size + 2f));
-            Block(world, new Vector3(min - 0.4f, 3f, middle), new Vector3(1f, 6f, size + 2f));
+            Limits(world, min, max, min, max);
         }
 
+        /// <summary>Paredes invisíveis de um retângulo.</summary>
+        static void Limits(Transform world, float left, float right, float near, float far)
+        {
+            HalfSize = Mathf.Max(Mathf.Max(-left, right), Mathf.Max(-near, far));
+            float x = (left + right) * 0.5f, z = (near + far) * 0.5f, width = right - left, depth = far - near;
+            Block(world, new Vector3(x, -0.5f, z), new Vector3(width + 50f, 1f, depth + 50f));
+            Block(world, new Vector3(x, 3f, far + 0.4f), new Vector3(width + 2f, 6f, 1f));
+            Block(world, new Vector3(x, 3f, near - 0.4f), new Vector3(width + 2f, 6f, 1f));
+            Block(world, new Vector3(right + 0.4f, 3f, z), new Vector3(1f, 6f, depth + 2f));
+            Block(world, new Vector3(left - 0.4f, 3f, z), new Vector3(1f, 6f, depth + 2f));
+        }
         /// <summary>
         /// Cidade com praça, rua do mercado, bairro dos rituais e portal.
         /// A praça fica no alto da tela; o mercado e o círculo descem na direção da câmera.
@@ -134,8 +144,8 @@ namespace Zaron
         {
             bool snow = Snow, realm = place == RegionId.Azhkar;
             System.Random dice = new System.Random(snow ? 21 : realm ? 9 : 5);
-            Models.Create(snow ? "ChaoNeve" : "ChaoCidade", world, new Vector3(-6.5f, 0f, -6.5f), snow ? 90f : realm ? 180f : 0f);
-            Limits(world, -26f, 13.5f);
+            Models.Create(snow ? "ChaoNeve" : "ChaoCidade", world, new Vector3(-6.5f, 0f, -6.5f));
+            Limits(world, -70f, 13.5f, -48f, 13.5f);
             string small = snow ? "CasaNeve1" : "Casa1", large = snow ? "CasaNeve2" : "Casa2";
 
             // Casas no fundo; do lado da câmera, só muros baixos.
@@ -147,11 +157,13 @@ namespace Zaron
             }
             if (realm) Realm(world, open);
             else Models.Create(small, world, new Vector3(17.5f, 0f, 18.5f), 45f);
+            // Muro da Praça Alta, com uma passagem para cada bairro.
             for (int i = 0; i < 7; i++)
             {
-                Models.Create("MuroBaixo", world, new Vector3(-23.5f + i * 6f, 0f, -27f), i * 180f);
-                Models.Create("MuroBaixo", world, new Vector3(-27f, 0f, -23.5f + i * 6f), 90f + i * 180f);
+                if (i != 2 && i != 5) Prop(world, "MuroBaixo", new Vector3(-23.5f + i * 6f, 0f, -27f), i * 180f, new Vector3(6f, 1.4f, 0.7f));
+                if (i != 1 && i != 3) Prop(world, "MuroBaixo", new Vector3(-27f, 0f, -23.5f + i * 6f), 90f + i * 180f, new Vector3(6f, 1.4f, 0.7f));
             }
+            Outskirts(world, dice, small, large, snow, open);
 
             // ----- praça: poço, forja, alquimia, cronista e portal
             Prop(world, "Poco", snow ? new Vector3(3.5f, 0f, 0.5f) : new Vector3(1.5f, 0f, 2.5f), 30f, new Vector3(2.2f, 1.2f, 2.2f));
@@ -220,7 +232,6 @@ namespace Zaron
                 Vector3 place = new Vector3(-23f + i % 3 * 2.6f, -0.05f, -13f - i / 3 * 3.4f);
                 Prop(world, i % 2 == 0 ? "Lapide" : "Cruz", place, 190f + dice.Next(-20, 20), new Vector3(0.8f, 1.4f, 0.4f));
             }
-            for (int i = 0; i < 4; i++) Models.Create(i % 2 == 0 ? "Arvore1" : "Arvore2", world, new Vector3(-28.5f + i * 0.4f, 0f, 14f - i * 11f), i * 70f, 0.9f);
             Models.Create("Arvore2", world, new Vector3(-12f, 0f, 12.8f), 30f, 0.8f);
 
             Vector3[] posts =
@@ -240,6 +251,112 @@ namespace Zaron
             Walker.Place(world, "Ferreiro", new Color(0.88f, 0.70f, 0.60f), new Vector3(4.6f, 0f, 9.8f), new Vector3(4.8f, 0f, -3.6f));
             Walker.Place(world, "Alquimista", new Color(0.60f, 0.70f, 0.95f), new Vector3(-13f, 0f, 7f), new Vector3(-15f, 0f, -18f));
             Walker.Place(world, "Alquimista", new Color(0.90f, 0.85f, 0.70f), new Vector3(-15f, 0f, -22.6f), new Vector3(3.6f, 0f, -22.2f));
+        }
+
+        /// <summary>Nome do bairro onde o jogador está.</summary>
+        public static string District(Vector3 position)
+        {
+            if (position.z < -27f) return position.x < -27f ? "Praça dos Obeliscos" : "Jardim dos Caídos";
+            return position.x < -27f ? "Cidade Baixa" : position.z < -11.5f ? "Rua das Tendas" : "Praça Alta";
+        }
+
+        /// <summary>
+        /// Os três bairros de fora: Cidade Baixa a oeste, Praça dos Obeliscos a sudoeste e Jardim dos Caídos ao sul.
+        /// Casas altas ficam só no fundo, para não tampar a câmera.
+        /// </summary>
+        static void Outskirts(Transform world, System.Random dice, string small, string large, bool snow, System.Action<string> open)
+        {
+            string tree = snow ? "Pinheiro" : "Arvore1", other = snow ? "Pinheiro" : "Arvore2";
+            Vector3 trunk = new Vector3(0.7f, 4f, 0.7f);
+            for (int i = 0; i < 6; i++) Models.Create(i % 2 == 0 ? small : large, world, new Vector3(-33.8f - i * 7.3f, 0f, 17.2f + i % 2 * 0.6f), dice.Next(-6, 6));
+            for (int i = 0; i < 3; i++) Models.Create(i % 2 == 0 ? large : small, world, new Vector3(17.6f, 0f, -34f - i * 7.3f), 90f + dice.Next(-6, 6));
+            for (int i = 0; i < 14; i++) Models.Create("MuroBaixo", world, new Vector3(-67f + i * 6f, 0f, -49f), i * 180f);
+            for (int i = 0; i < 11; i++) Models.Create("MuroBaixo", world, new Vector3(-71f, 0f, -45.5f + i * 6f), 90f + i * 180f);
+            // Muro entre os dois bairros do sul, com passagem no meio.
+            for (int i = 0; i < 3; i++) if (i != 1) Prop(world, "MuroBaixo", new Vector3(-27f, 0f, -31f - i * 7f), 90f, new Vector3(6f, 1.4f, 0.7f));
+
+            // ----- Cidade Baixa: fonte dos desejos, casario, guarda e feira
+            Vector3 fountain = new Vector3(-46f, 0f, -5f);
+            Prop(world, "Fonte", fountain, 20f, new Vector3(3.4f, 1.4f, 3.4f)).transform.localScale = Vector3.one * 1.2f;
+            for (int i = 0; i < 4; i++)
+            {
+                // Bancos virados para a água, com canteiros entre eles.
+                float turn = 45f + i * 90f;
+                Quaternion around = Quaternion.Euler(0f, turn, 0f);
+                Prop(world, "Banco", fountain + around * new Vector3(0f, 0f, 5.2f), turn, new Vector3(2f, 1f, 0.7f));
+                Prop(world, "Canteiro", fountain + Quaternion.Euler(0f, turn + 45f, 0f) * new Vector3(0f, 0f, 6.4f), turn + 45f, new Vector3(2.3f, 1f, 1.2f));
+            }
+            Lamp(world, fountain + new Vector3(-1f, 2f, -1.4f), new Color(0.45f, 0.70f, 1f), 9f, 1.8f);
+            Interactable.Place(world, fountain, 3.2f, "Jogar 25 de ouro na fonte", delegate { open("FONTE"); });
+            Prop(world, large, new Vector3(-37f, 0f, 11.6f), 4f, new Vector3(7f, 6f, 7f));
+            Prop(world, small, new Vector3(-61f, 0f, 11.2f), -5f, new Vector3(6.5f, 6f, 7f));
+            Villager(world, "Alquimista", new Vector3(-33.5f, 0f, -2f), new Color(0.55f, 0.66f, 0.92f), "Falar com a capitã da guarda", "FALA:CAPITÃO", open);
+            Prop(world, "Estandarte", new Vector3(-32f, 0f, -0.4f), 35f, new Vector3(0.3f, 4f, 0.3f));
+            Villager(world, "Alquimista", new Vector3(-54f, 0f, 5.5f), new Color(0.55f, 0.48f, 0.52f), "Falar com Dona Merce", "FALA:VIÚVA", open);
+            Prop(world, "Carroca", new Vector3(-61f, 0f, -14f), 100f, new Vector3(2.2f, 2.6f, 3.4f));
+            Prop(world, "Bau", new Vector3(-58.4f, 0f, -12f), 210f, new Vector3(1f, 1f, 1f));
+            Vector3[] trees = { new Vector3(-40f, 0f, -15f), new Vector3(-53f, 0f, -13f), new Vector3(-66f, 0f, 3f), new Vector3(-47f, 0f, 8.5f), new Vector3(-33f, 0f, -20f), new Vector3(-57f, 0f, -22f) };
+            for (int i = 0; i < trees.Length; i++) Prop(world, i % 2 == 0 ? tree : other, trees[i], dice.Next(360), trunk);
+
+            // Coisas de rua encostadas nos cantos, onde não atrapalham quem passa.
+            string[] clutter = { "Barris", "Canteiro", "Barris", "Banco", "Barris", "Canteiro" };
+            Vector3[] corners =
+            {
+                new Vector3(-30f, 0f, 8f), new Vector3(-44f, 0f, 12f), new Vector3(-52.5f, 0f, 12f), new Vector3(-67f, 0f, 9f), new Vector3(-30f, 0f, -24.5f), new Vector3(-50f, 0f, -24.5f),
+                new Vector3(-64f, 0f, -24.5f), new Vector3(-67.5f, 0f, -16f), new Vector3(-37f, 0f, -24.5f), new Vector3(-24f, 0f, -29.5f), new Vector3(11f, 0f, -38f), new Vector3(-24f, 0f, -45f),
+                new Vector3(-23.6f, 0f, 12f), new Vector3(12f, 0f, 6f), new Vector3(-24f, 0f, -11f), new Vector3(12f, 0f, -20f), new Vector3(-66f, 0f, -45f), new Vector3(-32f, 0f, -31f)
+            };
+            for (int i = 0; i < corners.Length; i++) Prop(world, clutter[i % clutter.Length], corners[i], dice.Next(360), new Vector3(2.2f, 1f, 1.3f));
+
+            // ----- Praça dos Obeliscos: a Contagem de Zaron
+            Vector3 clock = new Vector3(-50f, 0f, -36.5f);
+            for (int i = 0; i < 8; i++)
+            {
+                float angle = i * 45f * Mathf.Deg2Rad;
+                Vector3 mark = clock + new Vector3(Mathf.Sin(angle), 0f, Mathf.Cos(angle)) * 7f;
+                Prop(world, "Obelisco", mark, i * 45f, new Vector3(1.3f, 4f, 1.3f)).transform.localScale = Vector3.one * (i % 2 == 0 ? 1f : 0.7f);
+            }
+            Effects.Disc("Contagem", world, 4.4f, new Color(0.08f, 0.22f, 0.55f, 0.30f)).transform.localPosition = clock + Vector3.up * 0.08f;
+            Effects.Disc("Contagem", world, 2.2f, new Color(0.55f, 0.30f, 0.08f, 0.32f)).transform.localPosition = clock + Vector3.up * 0.09f;
+            Lamp(world, clock + Vector3.up * 2.2f, new Color(0.45f, 0.62f, 1f), 13f, 2.1f);
+            Interactable.Place(world, clock, 2.8f, "Ouvir a Contagem de Zaron", delegate { open("CONTAGEM"); });
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Brazier(world, clock + new Vector3(side * 10.5f, 0f, 4f), LightShadows.None);
+                Prop(world, "PilarQuebrado", clock + new Vector3(side * 13f, 0f, -5f), dice.Next(360), new Vector3(1.2f, 2f, 1.2f));
+            }
+
+            // ----- Jardim dos Caídos: capela aberta, estátuas e túmulos
+            Vector3 chapel = new Vector3(-7f, 0f, -35f);
+            Prop(world, "Altar", chapel, 0f, new Vector3(8f, 1.1f, 4f)).transform.localScale = Vector3.one * 0.8f;
+            Candles(world, chapel + new Vector3(-1.8f, 0.8f, 0f));
+            Candles(world, chapel + new Vector3(1.8f, 0.8f, 0f));
+            Prop(world, "Estatua", chapel + new Vector3(-6f, 0f, 2.4f), 200f, new Vector3(1.8f, 4f, 1.8f)).transform.localScale = Vector3.one * 0.8f;
+            Prop(world, "Estatua", chapel + new Vector3(6f, 0f, 2.4f), 235f, new Vector3(1.8f, 4f, 1.8f)).transform.localScale = Vector3.one * 0.8f;
+            Villager(world, "Alquimista", chapel + new Vector3(0.6f, 0f, -3.4f), new Color(0.95f, 0.92f, 0.86f), "Falar com a Irmã Odila", "FALA:IRMÃ", open);
+            for (int i = 0; i < 10; i++)
+            {
+                Vector3 grave = new Vector3(3f + i % 5 * 2.1f, -0.05f, -35f - i / 5 * 3.4f);
+                Prop(world, i % 3 == 0 ? "Cruz" : "Lapide", grave, 180f + dice.Next(-14, 14), new Vector3(0.8f, 1.4f, 0.4f));
+            }
+            Vector3[] grove = { new Vector3(-21f, 0f, -33f), new Vector3(-17f, 0f, -42f), new Vector3(-4f, 0f, -43f), new Vector3(12f, 0f, -31f), new Vector3(5f, 0f, -43f) };
+            for (int i = 0; i < grove.Length; i++) Prop(world, i % 2 == 0 ? other : tree, grove[i], dice.Next(360), trunk);
+
+            Vector3[] posts =
+            {
+                new Vector3(-30f, 0f, -8f), new Vector3(-40f, 0f, 3f), new Vector3(-54f, 0f, -3f), new Vector3(-64f, 0f, -9f), new Vector3(-46f, 0f, -19f), new Vector3(-60f, 0f, -28.4f),
+                new Vector3(-38f, 0f, -28.4f), new Vector3(-31f, 0f, -42f), new Vector3(-22f, 0f, -29f), new Vector3(-13f, 0f, -39f), new Vector3(9f, 0f, -29f), new Vector3(9f, 0f, -42f)
+            };
+            for (int i = 0; i < posts.Length; i++)
+            {
+                Models.Create("Poste", world, posts[i], 160f + i * 40f);
+                Lamp(world, posts[i] + Vector3.up * 2.4f, new Color(1f, 0.66f, 0.34f), 10f, 1.7f);
+            }
+            Walker.Place(world, "Ferreiro", new Color(0.78f, 0.66f, 0.58f), new Vector3(-30f, 0f, -11f), new Vector3(-65f, 0f, -11f));
+            Walker.Place(world, "Alquimista", new Color(0.70f, 0.82f, 0.72f), new Vector3(-31f, 0f, -13f), new Vector3(-56f, 0f, -8.5f));
+            Walker.Place(world, "Ferreiro", new Color(0.62f, 0.66f, 0.80f), new Vector3(-41f, 0f, 5f), new Vector3(-41f, 0f, -26f));
+            Walker.Place(world, "Alquimista", new Color(0.92f, 0.78f, 0.62f), new Vector3(-11.5f, 0f, -24f), new Vector3(-13f, 0f, -44f));
+            Walker.Place(world, "Alquimista", new Color(0.66f, 0.60f, 0.70f), new Vector3(-24f, 0f, -38f), new Vector3(1f, 0f, -40.5f));
         }
 
         /// <summary>Tenda com o dono atrás do balcão.</summary>

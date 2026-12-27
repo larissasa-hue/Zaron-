@@ -1,5 +1,6 @@
 // Os estáticos deste arquivo se refazem sozinhos ao iniciar o jogo.
 #pragma warning disable UAL0010, UAL0013
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Zaron
@@ -18,6 +19,8 @@ namespace Zaron
         public string Name;
         /// <summary>Ficha do catálogo de onde ele saiu. É o que o Códice mostra.</summary>
         public ItemBase Base;
+        /// <summary>Atributos sorteados. Quanto mais raro, mais atributos.</summary>
+        public List<Affix> Affixes = new List<Affix>();
 
         public static readonly string[] MaterialNames = { "Ferro Negro", "Couro Grosso", "Osso Antigo", "Essência Sombria", "Lágrima de Dragão" };
         static readonly string[] Endings = { "", " de Ferro Negro", " das Cinzas", " do Deus Caído", "" };
@@ -29,9 +32,38 @@ namespace Zaron
             get
             {
                 float each = Slot == ItemSlot.Weapon ? 1.6f : Slot == ItemSlot.Armor ? 0.6f : Slot == ItemSlot.Relic ? 3f : 4f;
-                return Mathf.RoundToInt((6f + Power * each) * (1f + 0.5f * (int)Rarity));
+                return Mathf.RoundToInt((6f + Power * each) * (1f + 0.5f * (int)Rarity) * (1f + 0.1f * Affixes.Count));
             }
         }
+
+        /// <summary>Nota que junta o número principal, os atributos e o poder. Serve para comparar.</summary>
+        public float Score
+        {
+            get
+            {
+                float extra = Base.Power != LegendPower.None ? 0.25f : 0f;
+                foreach (Affix affix in Affixes) extra += affix.Weight;
+                return Power * (1f + extra);
+            }
+        }
+
+        public string AffixText
+        {
+            get
+            {
+                List<string> parts = new List<string>();
+                foreach (Affix affix in Affixes) parts.Add(affix.ToString());
+                return string.Join("     ", parts.ToArray());
+            }
+        }
+
+        /// <summary>Descrição completa: número, atributos e poder, uma linha para cada.</summary>
+        public string Details()
+        {
+            return Describe() + (Affixes.Count > 0 ? "\n" + AffixText : "") + (Base.Power != LegendPower.None ? "\nPODER: " + Base.PowerText : "");
+        }
+
+        public void Reroll() { Affixes = Affix.Roll(Rarity); }
 
         public string Describe()
         {
@@ -87,13 +119,20 @@ namespace Zaron
             {
                 Base = entry, Slot = entry.Slot, Rarity = rarity,
                 Name = entry.Name + Endings[(int)rarity],
-                Power = Mathf.Max(1, Mathf.RoundToInt(PowerFor(entry.Slot, rarity, level, Random.Range(0.88f, 1.12f)) * entry.Factor))
+                Power = Mathf.Max(1, Mathf.RoundToInt(PowerFor(entry.Slot, rarity, level, Random.Range(0.88f, 1.12f)) * entry.Factor)),
+                Affixes = Affix.Roll(rarity)
             };
         }
 
         public SavedItem Save()
         {
-            return new SavedItem { Base = Base.Name, Rarity = (int)Rarity, Power = Power };
+            SavedItem saved = new SavedItem { Base = Base.Name, Rarity = (int)Rarity, Power = Power };
+            foreach (Affix affix in Affixes)
+            {
+                saved.Affixes.Add((int)affix.Kind);
+                saved.Amounts.Add(affix.Amount);
+            }
+            return saved;
         }
 
         /// <summary>Refaz um item salvo. Devolve null se a ficha dele não existe mais.</summary>
@@ -101,7 +140,14 @@ namespace Zaron
         {
             ItemBase entry = Catalog.Find(saved.Base);
             if (entry == null || saved.Rarity < 0 || saved.Rarity >= Endings.Length) return null;
-            return new Item { Base = entry, Slot = entry.Slot, Rarity = (Rarity)saved.Rarity, Power = saved.Power, Name = entry.Name + Endings[saved.Rarity] };
+            Item item = new Item { Base = entry, Slot = entry.Slot, Rarity = (Rarity)saved.Rarity, Power = saved.Power, Name = entry.Name + Endings[saved.Rarity] };
+            // Itens salvos antes dos atributos existirem voltam sem nenhum.
+            if (saved.Affixes == null || saved.Amounts == null) return item;
+            for (int i = 0; i < saved.Affixes.Count && i < saved.Amounts.Count; i++)
+            {
+                if (saved.Affixes[i] >= 0 && saved.Affixes[i] < Affix.Count) item.Affixes.Add(new Affix { Kind = (AffixKind)saved.Affixes[i], Amount = saved.Amounts[i] });
+            }
+            return item;
         }
 
         /// <summary>roll de 0 a 1. Com luck 1: 2% divino, 10% rúnico, 28% forjado.</summary>

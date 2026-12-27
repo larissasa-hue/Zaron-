@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Zaron
 {
-    public enum Goal { Hollow, Penitent, Boss, Gold, Herbs, Shards, Forge, Brew, Wave, Ritual, Ysmera, Karduun, Travel, Trade, Bramorn, Nehrez, Vhalgaroth, Azhkar, Oath, Tears }
+    public enum Goal { Hollow, Penitent, Boss, Gold, Herbs, Shards, Forge, Brew, Wave, Ritual, Ysmera, Karduun, Travel, Trade, Bramorn, Nehrez, Vhalgaroth, Azhkar, Oath, Tears, Count }
 
     [System.Serializable]
     public class Quest
@@ -111,7 +111,7 @@ namespace Zaron
             {
                 if (quest == null || quest.Goal != goal || quest.Done) continue;
                 // Horda é um marco, não uma soma.
-                quest.Progress = goal == Goal.Wave ? Mathf.Max(quest.Progress, amount) : quest.Progress + amount;
+                quest.Progress = goal == Goal.Wave || goal == Goal.Count ? Mathf.Max(quest.Progress, amount) : quest.Progress + amount;
                 if (quest.Done) hud.Loot("Missão concluída: " + quest.Title + ". Receba no Diário.", new Color(1f, 0.82f, 0.4f));
             }
         }
@@ -179,7 +179,11 @@ namespace Zaron
                 new Quest { Main = true, Title = "Estilhaços do Céu", Goal = Goal.Shards, Target = 12, Task = "Estilhaços recolhidos", Gold = 150, Herbs = 6, Xp = 240,
                     Text = "Cada estilhaço é um pedaço de um deus. Junte o bastante e talvez ouça o que eles tentaram dizer." },
                 new Quest { Main = true, Title = "A Décima Badalada", Goal = Goal.Wave, Target = 10, Task = "Horda vencida em um lugar", Gold = 300, Shards = 8, Xp = 400, ItemLuck = 4f,
-                    Text = "O sino toca de novo, mais fundo. Fique de pé até a décima horda e veja quem responde." }
+                    Text = "O sino toca de novo, mais fundo. Fique de pé até a décima horda e veja quem responde." },
+                new Quest { Main = true, Title = "O Deus que Contava", Goal = Goal.Count, Target = 1, Task = "Contagem vencida", Gold = 400, Shards = 10, Xp = 600, ItemLuck = 6f,
+                    Text = "Os obeliscos do oeste da cidade acordaram. Zaron quer terminar a conta que deixou aberta. Vença uma Contagem." },
+                new Quest { Main = true, Title = "Até Perder a Conta", Goal = Goal.Count, Target = 10, Task = "Maior contagem vencida", Gold = 2000, Shards = 40, Xp = 4000, ItemLuck = 10f,
+                    Text = "Ninguém passou da décima Contagem. Nem ele." }
             };
         }
 

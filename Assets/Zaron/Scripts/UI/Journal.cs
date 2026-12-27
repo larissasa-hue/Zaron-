@@ -12,11 +12,12 @@ namespace Zaron
     {
         static readonly string[] Tabs = { "MISSÕES", "MAPA", "MOCHILA", "FORJA", "ALQUIMIA", "RITUAIS", "HERÓI", "CÓDICE" };
         const int MaxRows = 5;
-        static readonly string[] Pages = { "ARMAS", "ARMADURAS", "ROUPAS", "ARTEFATOS", "LENDÁRIOS", "MATERIAIS", "OBJETOS", "MONSTROS", "LUGARES" };
+        static readonly string[] Pages = { "ARMAS", "ARMADURAS", "ROUPAS", "ARTEFATOS", "LENDÁRIOS", "MATERIAIS", "OBJETOS", "MONSTROS", "LUGARES", "ATRIBUTOS" };
 
         class Entry
         {
             public string Title, Body, Button;
+            public Sprite Icon;
             public Color Color;
             public Action Action;
         }
@@ -26,6 +27,7 @@ namespace Zaron
             public RectTransform Box;
             public Text Title, Body, Button;
             public RectTransform ButtonBox;
+            public Image Icon;
             public Action Action;
         }
 
@@ -39,7 +41,8 @@ namespace Zaron
         readonly List<Text> markers = new List<Text>();
         readonly List<Entry> entries = new List<Entry>();
         /// <summary>Botões da loja e do baú: comprar, vender, trocar ou guardar, retirar.</summary>
-        readonly Text[] modes = new Text[9];
+        readonly Text[] modes = new Text[10];
+        BagGrid grid;
         Text pageLabel;
         RectTransform previous, next;
         string tab = Tabs[0];
@@ -92,6 +95,7 @@ namespace Zaron
             }
 
             for (int i = 0; i < MaxRows; i++) rows.Add(CreateRow());
+            grid = new BagGrid(window, player);
             window.gameObject.SetActive(false);
         }
 
@@ -110,6 +114,7 @@ namespace Zaron
                 if (IsOpen) Refresh();
             });
             row.ButtonBox = (RectTransform)row.Button.transform.parent;
+            row.Icon = Ui.Image("Imagem", row.Box, Color.white, null);
             return row;
         }
 
@@ -158,7 +163,8 @@ namespace Zaron
             else if (tab == "BAÚ") labels = new[] { "GUARDAR", "RETIRAR" };
             else if (tab == "MOCHILA") labels = new[] { "EQUIPAMENTO", "OBJETOS MÍSTICOS" };
             else if (tab == "CÓDICE") labels = Pages;
-            float step = labels.Length > 4 ? 150f : 240f;
+            else if (tab == "HERÓI") labels = new[] { "HERÓI", Talent.PathOf(player.Hero.Id, 0), Talent.PathOf(player.Hero.Id, 1), Talent.PathOf(player.Hero.Id, 2) };
+            float step = labels.Length > 4 ? 138f : 240f;
             for (int i = 0; i < modes.Length; i++)
             {
                 string label = i < labels.Length ? labels[i] : null;
@@ -167,7 +173,7 @@ namespace Zaron
                 if (label == null) continue;
                 Ui.Place(box, new Vector2(0.5f, 1f), new Vector2((i - (labels.Length - 1) * 0.5f) * step, -166f), new Vector2(step - 8f, 54f));
                 modes[i].text = label;
-                modes[i].fontSize = labels.Length > 4 ? 18 : 21;
+                modes[i].fontSize = labels.Length > 4 ? 17 : 21;
                 modes[i].color = i == mode ? Ui.Gold : Ui.Dim;
             }
         }
@@ -206,13 +212,17 @@ namespace Zaron
                 case "CARAVANA":
                 case "VOO": ShowTrip(); break;
                 case "BAÚ": ShowChest(); break;
+                case "CONTAGEM": ShowTrial(); break;
                 case "FORJA": ShowForge(); break;
                 case "ALQUIMIA": ShowAlchemy(); break;
                 case "RITUAIS": ShowRites(); break;
                 default: ShowHero(); break;
             }
 
-            bool moded = tab == "LOJA" || tab == "BAÚ" || tab == "MOCHILA" || tab == "CÓDICE";
+            bool moded = tab == "LOJA" || tab == "BAÚ" || tab == "MOCHILA" || tab == "CÓDICE" || tab == "HERÓI";
+            bool pictures = tab == "MOCHILA" && mode == 0;
+            if (pictures) grid.Show();
+            else grid.Hide();
             int perPage = moded ? 4 : MaxRows;
             int pages = Mathf.Max(1, (entries.Count + perPage - 1) / perPage);
             page = Mathf.Clamp(page, 0, pages - 1);
@@ -246,6 +256,8 @@ namespace Zaron
             row.Action = entry.Action;
             row.ButtonBox.gameObject.SetActive(entry.Button != null);
             row.Button.text = entry.Button ?? "";
+            row.Icon.sprite = entry.Icon;
+            row.Icon.gameObject.SetActive(entry.Icon != null);
             row.Button.color = entry.Action != null ? Ui.Gold : new Color(0.40f, 0.36f, 0.33f);
         }
 
@@ -253,10 +265,13 @@ namespace Zaron
         {
             bool button = row.ButtonBox.gameObject.activeSelf;
             Ui.Place(row.Box, new Vector2(0.5f, 0.5f), new Vector2(x, y), new Vector2(width, height));
-            float text = width - 40f - (button ? (narrow ? 170f : 230f) : 0f);
+            // Com imagem, o texto começa depois dela.
+            float shift = row.Icon.gameObject.activeSelf ? height - 14f : 0f;
+            if (shift > 0f) Ui.Place(row.Icon.rectTransform, new Vector2(0f, 0.5f), new Vector2(height * 0.5f, 0f), Vector2.one * (height - 20f));
+            float text = width - 40f - shift - (button ? (narrow ? 170f : 230f) : 0f);
             Vector2 left = new Vector2(0f, 1f);
-            Ui.Place(row.Title.rectTransform, left, new Vector2(20f + text * 0.5f, -26f), new Vector2(text, 34f));
-            Ui.Place(row.Body.rectTransform, left, new Vector2(20f + text * 0.5f, -(height * 0.5f + 22f)), new Vector2(text, height - 48f));
+            Ui.Place(row.Title.rectTransform, left, new Vector2(20f + shift + text * 0.5f, -26f), new Vector2(text, 34f));
+            Ui.Place(row.Body.rectTransform, left, new Vector2(20f + shift + text * 0.5f, -(height * 0.5f + 22f)), new Vector2(text, height - 48f));
             Ui.Place(row.ButtonBox, new Vector2(1f, 0.5f), new Vector2(narrow ? -90f : -122f, 0f), new Vector2(narrow ? 152f : 210f, 62f));
         }
 
@@ -268,7 +283,7 @@ namespace Zaron
 
         void Add(string title, string body, string button, Action action, Color color)
         {
-            entries.Add(new Entry { Title = title, Body = body, Button = button, Action = action, Color = color });
+            entries.Add(new Entry { Icon = tab == "MISSÕES" || tab == "MAPA" ? null : Icons.Find(title), Title = title, Body = body, Button = button, Action = action, Color = color });
         }
 
         void ShowBag()
@@ -278,13 +293,7 @@ namespace Zaron
                 ShowMystics();
                 return;
             }
-            Add("Equipado", "Arma: " + Describe(player.Weapon) + "     Armadura: " + Describe(player.Armor) + "\nRoupa: " + Describe(player.Cloth) + "     Artefato: " + Describe(player.Relic), null, null);
-            foreach (Item entry in player.Bag)
-            {
-                Item item = entry;
-                Add(item.Name, item.Describe() + "\n" + Compare(item) + "     Vale " + item.Value + " ouro", "EQUIPAR", delegate { player.Equip(item); }, Item.ColorOf(item.Rarity));
-            }
-            note.text = "Mochila " + player.Bag.Count + "/" + PlayerStats.BagSize + ". Venda para os comerciantes ou guarde no baú da cidade.";
+            note.text = "Mochila " + player.Bag.Count + "/" + PlayerStats.BagSize + ". Toque em um item para ver a ficha. Venda para os comerciantes ou guarde no baú da cidade.";
         }
 
         void ShowMystics()
@@ -348,7 +357,13 @@ namespace Zaron
                     }
                     note.text = "Monstros vencidos: " + found + " de " + EnemyKind.All.Length + ". Os números crescem com a horda e com a região.";
                     return;
+                case 9:
+                    Add("Como funciona", "Cada raridade acima de Gasto dá mais um atributo sorteado: Forjado tem 1, Rúnico 2, Divino 3 e Lendário 4, mais um poder só dele. Na forja, você sorteia de novo os atributos do que está vestindo.", null, null);
+                    for (int i = 0; i < Affix.Count; i++) Add(Affix.NameOf(i) + "     vestindo: " + player.Bonus((AffixKind)i) + "%", Affix.NoteOf(i) + "\nCada item dá de " + Affix.RangeOf(i) + "%.", null, null);
+                    for (int i = 1; i < EnemyAI.TraitTexts.Length; i++) Add("Campeão " + EnemyAI.TraitName((EliteTrait)i), EnemyAI.TraitTexts[i] + " Campeões têm um círculo colorido no chão e sempre soltam um item.", null, null, new Color(1f, 0.52f, 0.35f));
+                    break;
                 default:
+                    Add("A Contagem de Zaron", "O desafio sem fim. Os obeliscos ficam na parte oeste das cidades e acordam depois de Karduun. Sua maior contagem: " + game.TrialBest + ".", null, null);
                     foreach (Region region in Region.All)
                     {
                         List<string> roads = new List<string>();
@@ -371,7 +386,7 @@ namespace Zaron
                 int low = Mathf.RoundToInt(Item.PowerFor(entry.Slot, entry.Legend ? Rarity.Legendary : Rarity.Worn, player.Level, 0.88f) * entry.Factor);
                 int high = Mathf.RoundToInt(Item.PowerFor(entry.Slot, entry.Legend ? Rarity.Legendary : Rarity.Divine, player.Level, 1.12f) * entry.Factor);
                 string power = Item.Effect(entry.Slot, "+" + low + " a +" + high);
-                Add(entry.Name + (known ? "     ENCONTRADO" : ""), entry.Text + "\nNo seu nível: " + power + ". Onde: " + source, null, null, entry.Legend ? Item.ColorOf(Rarity.Legendary) : known ? Ui.Gold : Ui.Parchment);
+                Add(entry.Name + (known ? "     ENCONTRADO" : ""), entry.Text + (entry.Legend ? " PODER: " + entry.PowerText : "") + "\nNo seu nível: " + power + ". Onde: " + source, null, null, entry.Legend ? Item.ColorOf(Rarity.Legendary) : known ? Ui.Gold : Ui.Parchment);
             }
             return found;
         }
@@ -398,9 +413,7 @@ namespace Zaron
 
         string Compare(Item item)
         {
-            Item worn = player.Wearing(item.Slot);
-            int gap = item.Power - (worn == null ? 0 : worn.Power);
-            return gap > 0 ? "Melhor que o seu: +" + gap : gap < 0 ? "Pior que o seu: " + gap : "Igual ao seu";
+            return BagGrid.Compare(player, item);
         }
 
         void ShowShop()
@@ -410,7 +423,7 @@ namespace Zaron
                 foreach (Item entry in player.Bag)
                 {
                     Item item = entry;
-                    Add(item.Name, item.Describe() + "\n" + Compare(item) + "     Ele paga " + item.Value + " ouro", "VENDER", delegate { player.Sell(item); }, Item.ColorOf(item.Rarity));
+                    Add(item.Name + "     Ele paga " + item.Value + " ouro", Compare(item) + ". " + item.Details(), "VENDER", delegate { player.Sell(item); }, Item.ColorOf(item.Rarity));
                 }
                 for (int i = 0; i < player.Materials.Length; i++)
                 {
@@ -425,10 +438,10 @@ namespace Zaron
                 foreach (Offer entry in swap ? shop.Swaps : shop.Stock)
                 {
                     Offer offer = entry;
-                    string body = (offer.Text != "" ? offer.Text + (offer.Item != null ? "     " + Compare(offer.Item) : "") + "\n" : "") + (swap ? "Em troca de " : "Custa ") + offer.Price;
+                    string body = (offer.Text != "" ? offer.Text + "\n" : "") + (offer.Item != null ? "" : (swap ? "Em troca de " : "Custa ") + offer.Price);
                     Action action = null;
                     if (player.CanBuy(offer)) action = delegate { player.Buy(offer); };
-                    Add(offer.Title, body, offer.Sold ? "VENDIDO" : swap ? "TROCAR" : "COMPRAR", action, offer.Item != null ? Item.ColorOf(offer.Item.Rarity) : Ui.Gold);
+                    Add(offer.Title + (offer.Item != null ? "     " + offer.Price + "     " + Compare(offer.Item) : ""), body, offer.Sold ? "VENDIDO" : swap ? "TROCAR" : "COMPRAR", action, offer.Item != null ? Item.ColorOf(offer.Item.Rarity) : Ui.Gold);
                 }
             }
             note.text = shop.Name + ". Mochila " + player.Bag.Count + "/" + PlayerStats.BagSize + (player.BagFull ? ", cheia." : ".");
@@ -443,7 +456,7 @@ namespace Zaron
                 Action action = null;
                 if (store && player.Chest.Count < PlayerStats.ChestSize) action = delegate { player.Store(item); };
                 if (!store && !player.BagFull) action = delegate { player.Withdraw(item); };
-                Add(item.Name, item.Describe() + "\n" + Compare(item), store ? "GUARDAR" : "RETIRAR", action, Item.ColorOf(item.Rarity));
+                Add(item.Name, Compare(item) + ". " + item.Details(), store ? "GUARDAR" : "RETIRAR", action, Item.ColorOf(item.Rarity));
             }
             if (entries.Count == 0) Add(store ? "Mochila vazia" : "Baú vazio", "Os equipamentos que os monstros soltam vão para a mochila.", null, null);
             note.text = "Baú " + player.Chest.Count + "/" + PlayerStats.ChestSize + ". Mochila " + player.Bag.Count + "/" + PlayerStats.BagSize + ". O mesmo baú abre em todas as cidades.";
@@ -513,6 +526,15 @@ namespace Zaron
             Offer("Afiar arma, nível " + (weapon + 1), "+4 de dano. Total atual: +" + 4 * weapon, PlayerStats.WeaponPrice(weapon), "MELHORAR", player.ForgeWeapon);
             Offer("Reforçar armadura, nível " + (armor + 1), "+12 de vida e 3% menos dano recebido. Proteção atual: " + Mathf.RoundToInt(player.Protection * 100f) + "%", PlayerStats.ArmorPrice(armor), "MELHORAR", player.ForgeArmor);
             Offer("Treinar força, nível " + (strength + 1), "+6% de dano em tudo. Total atual: +" + 6 * strength + "%", PlayerStats.StrengthPrice(strength), "TREINAR", player.TrainStrength);
+            foreach (ItemSlot slot in new[] { ItemSlot.Weapon, ItemSlot.Armor, ItemSlot.Cloth, ItemSlot.Relic })
+            {
+                Item item = player.Wearing(slot);
+                if (item == null || item.Rarity == Rarity.Worn) continue;
+                Recipe price = player.RerollPrice(item);
+                Action again = null;
+                if (player.CanPay(price) && InPlace) again = delegate { player.Reroll(item); };
+                Add("Sortear atributos: " + item.Name, (item.Affixes.Count > 0 ? item.AffixText : "Ainda sem atributos.") + "\nTroca todos por outros, melhores ou piores. Custa " + price, "SORTEAR", again, Item.ColorOf(item.Rarity));
+            }
             if (!InPlace) note.text = "A forja só funciona nas cidades. Viaje pelo MAPA até Valdréa, Nevhara ou Azhkar.";
             else note.text = "Troféus caem dos chefes. Materiais caem dos monstros e são vendidos no mercado.";
         }
@@ -539,10 +561,53 @@ namespace Zaron
             note.text = InPlace ? "Os menires escutam. Cada ritual cobra mais que o anterior." : "Os rituais só funcionam no círculo de pedras das cidades.";
         }
 
+        /// <summary>Um caminho por página: três degraus e o botão de esquecer tudo.</summary>
+        void ShowTalents(int path)
+        {
+            for (int i = path * 3; i < path * 3 + 3; i++)
+            {
+                int index = i;
+                Talent talent = Talent.Of(player.Hero, index);
+                int rank = player.Talents[index], max = Talent.MaxOf(index);
+                bool locked = index % 3 > 0 && player.Talents[index - 1] < Talent.Needed;
+                string body = talent.Text + (locked ? "\nPede " + Talent.Needed + " pontos em " + Talent.Of(player.Hero, index - 1).Name + "." : "");
+                Action learn = null;
+                if (player.CanLearn(index)) learn = delegate { player.LearnTalent(index); };
+                Add(talent.Name + "     " + rank + "/" + max, body, rank >= max ? "COMPLETO" : locked ? "FECHADO" : "APRENDER", learn, rank > 0 ? Ui.Gold : locked ? Ui.Dim : Ui.Parchment);
+            }
+            bool can = player.FreePoints < player.Level - 1 && player.CanPay(player.ForgetPrice);
+            Add("Esquecer tudo", "Devolve todos os pontos dos três caminhos para você montar de outro jeito.\nCusta " + player.ForgetPrice, "ESQUECER", can ? player.ForgetTalents : (Action)null);
+            note.text = "Pontos livres: " + player.FreePoints + ". Você ganha um ponto por nível.";
+        }
+
+        void ShowTrial()
+        {
+            int next = game.TrialBest + 1;
+            if (!game.TrialOpen)
+            {
+                Add("Os obeliscos dormem", "Derrote Karduun, na Garganta de Karduun, e Zaron voltará a contar.", null, null);
+                return;
+            }
+            Add("Contagem " + next, "O próximo desafio. Vença para abrir o " + (next + 1) + ".", "COMEÇAR", delegate { Close(); game.StartTrial(next); });
+            foreach (int step in new[] { 0, 2, 5 })
+            {
+                int level = game.TrialBest - step;
+                if (level < 1) continue;
+                Add("Contagem " + level, "Você já venceu esta. Boa para juntar itens.", "REPETIR", delegate { Close(); game.StartTrial(level); });
+            }
+            note.text = "Encha a barra derrotando monstros e vença o guardião em " + ArenaGame.TrialTime / 60 + " minutos. Cair custa 10 segundos. Cada contagem é mais difícil e solta itens melhores.";
+        }
+
         void ShowHero()
         {
+            if (mode > 0)
+            {
+                ShowTalents(mode - 1);
+                return;
+            }
+            if (player.FreePoints > 0) note.text = "Você tem " + player.FreePoints + (player.FreePoints == 1 ? " ponto" : " pontos") + " de talento para gastar nos caminhos acima.";
             HeroClass hero = player.Hero;
-            Add(player.Title + ", nível " + player.Level, "Dano " + player.Damage + "     Vida " + player.Health.Max + "     Proteção " + Mathf.RoundToInt(player.Protection * 100f) + "%     Experiência " + player.Xp + "/" + player.XpToNext + "\n" + hero.Passive, null, null);
+            Add(player.Title + ", nível " + player.Level, "Dano " + player.Damage + "     Vida " + player.Health.Max + "     Proteção " + Mathf.RoundToInt(player.Protection * 100f) + "%     Crítico " + Mathf.RoundToInt(12f + player.CriticalBonus * 100f) + "%     Rapidez +" + Mathf.RoundToInt(player.HasteFactor * 100f - 100f) + "%     Exp. " + player.Xp + "/" + player.XpToNext + "\n" + hero.Passive, null, null);
             Add("Salvar", "O jogo salva sozinho a cada 20 segundos, em cada viagem e ao fechar. Você volta na última cidade.", "SALVAR AGORA", game.SaveNow);
 
             string[] titles = hero.TitlesFor(player.Female);
@@ -550,7 +615,7 @@ namespace Zaron
             for (int i = 0; i < titles.Length; i++) steps += (i > 0 ? "   >   " : "") + (i <= player.Stage ? "[" + titles[i] + "]" : titles[i] + " (nível " + HeroClass.StageLevels[i] + ")");
             Add("Evolução " + (player.Stage + 1) + " de 4", steps + "\nCada evolução dá +8% de dano e de vida.", null, null);
 
-            Add(hero.SkillName + " e " + hero.PowerName, hero.SkillText + " Custa " + hero.SkillCost + " de " + hero.Resource + ".\n" + hero.PowerText + " Custa " + hero.PowerCost + " de " + hero.Resource + ".", null, null);
+            Add(hero.SkillName + " e " + hero.PowerName, hero.SkillText + " Custa " + Mathf.RoundToInt(player.SkillCost) + " de " + hero.Resource + ".\n" + hero.PowerText + " Custa " + hero.PowerCost + " de " + hero.Resource + ".", null, null);
             Add("Equipamento", "Arma: " + Describe(player.Weapon) + "     Armadura: " + Describe(player.Armor) + "\nRoupa: " + Describe(player.Cloth) + "     Artefato: " + Describe(player.Relic), null, null);
             Add("Som: " + new[] { "ligado", "sem música", "desligado" }[Sound.Mode], "Alterna entre tudo ligado, só efeitos e silêncio.", "MUDAR", Sound.NextMode);
             Add("Trocar de personagem", "Volta à tela inicial. O progresso fica salvo, e cada classe tem o seu.", "TROCAR", game.ChooseAgain);

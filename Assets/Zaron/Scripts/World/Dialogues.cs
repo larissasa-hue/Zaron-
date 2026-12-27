@@ -77,6 +77,46 @@ namespace Zaron
             }).Do("Hoje não.", null);
         }
 
+        /// <summary>Capitão da guarda: dicas de combate e de montagem do herói.</summary>
+        public static Talk Captain(ArenaGame game)
+        {
+            string name = game.Region.Id == RegionId.Nevhara ? "Capitã Sigrun" : game.Region.Id == RegionId.Azhkar ? "Capitã Dareen" : "Capitã Brenna";
+            Talk start = new Talk(name, "f", "Da muralha para cá, quem manda sou eu. Da muralha para lá, boa sorte. Precisa de um conselho?");
+            Talk champion = new Talk(name, "f", "Viu um círculo colorido no chão, embaixo de um deles? É um campeão. Vermelho-fogo explode ao morrer, roxo se parte em dois, azul aguenta pancada. Todos carregam coisa boa.");
+            Talk build = new Talk(name, "f", "Escolha um caminho de talentos e vá até o fim dele. Depois procure atributos que ajudem: quem vive de golpe crítico quer dano crítico, quem apanha muito quer espinhos. E a forja sorteia de novo o que não servir.");
+            Talk count = new Talk(name, "f", game.TrialOpen ? "Os obeliscos do oeste voltaram a contar. Três minutos, um guardião no fim. Minha melhor marca? Não é da sua conta." : "Aquelas pedras do oeste? Relógio de um deus. Estão paradas. Dizem que Karduun segura o ponteiro.");
+            foreach (Talk line in new[] { champion, build, count }) line.Do("Entendido.", null);
+            return start.Ask("O que são os campeões?", champion).Ask("Como fico mais forte?", build).Ask("E os obeliscos?", count).Do("Por hoje, não.", null);
+        }
+
+        public static Talk Sister(ArenaGame game)
+        {
+            const string name = "Irmã Odila";
+            Talk who = new Talk(name, "f", "Os que caíram e ninguém buscou. Eu ponho uma pedra para cada um. Quando não sei o nome, invento. Eles não reclamam.");
+            who.Do("Que descansem.", null);
+            return new Talk(name, "f", "Fale baixo, eles dormem. Está ferido? Sente-se. Aqui a cura não custa nada, só um pouco de silêncio.")
+                .Do("Preciso de cura.", delegate { game.Stats.Heal(1f); Effects.Pillar(game.Stats.transform.position, Element.Holy, 1f); Sound.Play("luz"); })
+                .Do("Uma bênção, por 30 de ouro.", delegate
+                {
+                    if (!game.Stats.TryPay(new Recipe("", 30, 0, 0, -1, 0))) { game.Stats.Warn("Faltou ouro."); return; }
+                    game.Stats.Heal(1f);
+                    game.Stats.Embolden(180f);
+                    Sound.Play("luz");
+                    game.Stats.Speak("Três minutos com a luz do meu lado.");
+                })
+                .Ask("Quem são eles?", who).Do("Até logo.", null);
+        }
+
+        public static Talk Widow(ArenaGame game)
+        {
+            const string name = "Dona Merce";
+            Talk husband = new Talk(name, "f", "Foi rezar na noite da queda e não voltou. Às vezes um Oco para na minha porta e fica olhando a aldrava. Eu deixo pão. De manhã o pão sumiu.");
+            husband.Do("Sinto muito.", null);
+            Talk well = new Talk(name, "f", "A fonte? Jogue uma moeda e peça sem falar em voz alta. A última pessoa que falou em voz alta ganhou um peixe.");
+            well.Do("Vou tentar.", null);
+            return new Talk(name, "f", "Você anda muito. Dá para ver pelas botas. Quer ouvir uma velha ou está com pressa?").Ask("E o seu marido?", husband).Ask("A fonte funciona?", well).Do("Estou com pressa.", null);
+        }
+
         // ---------- as três casas de Azhkar ----------
 
         public static Talk Noble(int house, ArenaGame game)

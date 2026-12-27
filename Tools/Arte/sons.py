@@ -43,6 +43,11 @@ def combat():
     for i in range(2): save(f'passo{i + 1}', mix((0, lp(noise(.10), 700 + 250 * i) * env(int(.10 * SR), .002, 48)), (.035, hp(noise(.06), 2400) * env(int(.06 * SR), .003, 60) * .10)), .4)
     save('sopro', lp(noise(1.7), 900) * env(int(1.7 * SR), .25, 2.2, .6) * (1 + .6 * lp(noise(1.7), 14) * 14) + bp(noise(1.7), 900, 3000) * env(int(1.7 * SR), .3, 2.6, .5) * .4, .8)
 
+    save('queda_item', mix((0, metal(1450, .35, 12) * .6), (.05, metal(1900, .25, 18) * .4)), .5); save('queda_rara', room(mix((0, metal(1760, .9, 5)), (.09, metal(2349, 1.1, 4) * .9), (.18, metal(2960, 1.2, 4) * .7)), 1.0, .4), .7)
+    save('queda_lendaria', room(mix((0, boom(.9, 60) * .7), (.02, metal(1174, 1.8, 2.4)), (.16, metal(1760, 1.8, 2.2) * .9), (.32, metal(2349, 2.0, 2) * .8), (.50, metal(3520, 1.8, 2.4) * .5)), 1.8, .5), .9)
+    save('despedacar', room(mix(*[(.03 * i + .02 * r.random(), bp(noise(.07), 500 + 260 * i, 2600 + 300 * i) * env(int(.07 * SR), .001, 60)) for i in range(7)], (0, lp(noise(.25), 700) * env(int(.25 * SR), .002, 16) * 1.5)), .4, .25), .8)
+    save('contagem', room(mix(*[(.55 * i, metal(392, 1.2, 5)) for i in range(4)], *[(.55 * i, .5 * boom(.4, 60)) for i in range(4)], (2.2, metal(196, 2.6, 1.6) * 1.5)), 2.0, .45), .85)
+
 # ---------- criaturas e pessoas ----------
 def voices():
     for i in range(3): save(f'oco{i + 1}', room(voice(.75 + .12 * i, 135 - 14 * i, 88, ((420 + 70 * i, 1), (980, .6), (2100, .3)), .9, .8, 9, .08, 3.4), .7, .35), .6)
