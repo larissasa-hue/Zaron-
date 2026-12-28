@@ -13,6 +13,8 @@ namespace Zaron
         public float Factor = 1f;
         /// <summary>Só nos lendários.</summary>
         public bool Legend;
+        /// <summary>Só existe no Submundo.</summary>
+        public bool Dark;
         public LegendPower Power;
         public string PowerText = "";
     }
@@ -85,7 +87,9 @@ namespace Zaron
             Legend(ItemSlot.Cloth, "Passos do Vento Morto", 1.15f, "Botas que não deixam rastro nem fazem barulho.", LegendPower.DeadWind, "a esquiva deixa para trás dois fantasmas que caçam."),
             Legend(ItemSlot.Cloth, "Manto das Três Casas", 1.05f, "Costurado para um rei que nunca foi escolhido.", LegendPower.ThreeHouses, "+15% de dano, de vida e de ouro."),
             Legend(ItemSlot.Relic, "Coração de Ysmera", 1.12f, "Ainda bate. Devagar, como a maré.", LegendPower.ColdHeart, "cada morte tem 25% de chance de congelar os inimigos em volta."),
-            Legend(ItemSlot.Relic, "Olho do Sol Negro", 1.18f, "Quem olha para dentro vê a própria morte e perde o medo dela.", LegendPower.BlackSun, "com menos de 35% da vida, você causa +60% de dano.")
+            Legend(ItemSlot.Relic, "Olho do Sol Negro", 1.18f, "Quem olha para dentro vê a própria morte e perde o medo dela.", LegendPower.BlackSun, "com menos de 35% da vida, você causa +60% de dano."),
+            FromBelow(Legend(ItemSlot.Weapon, "Ceifa do Abismo", 1.24f, "Colheu tudo que havia embaixo. Depois olhou para cima.", LegendPower.SoulReap, "cada morte cura 4% da sua vida e devolve energia.")),
+            FromBelow(Legend(ItemSlot.Relic, "Coroa do Rei Sem Luz", 1.24f, "Ele apagou o próprio sol para ninguém mais usar.", LegendPower.NightCrown, "os poderes de 1 a 4 voltam 35% mais rápido."))
         };
 
         public static readonly Mystic[] Mystics =
@@ -120,6 +124,12 @@ namespace Zaron
                 foreach (ItemBase entry in list) if (entry.Name == name) return entry;
             }
             return null;
+        }
+
+        static ItemBase FromBelow(ItemBase entry)
+        {
+            entry.Dark = true;
+            return entry;
         }
 
         static ItemBase Gear(ItemSlot slot, string name, float factor, string text)

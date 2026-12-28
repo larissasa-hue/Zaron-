@@ -103,14 +103,24 @@ namespace Zaron
             for (int i = 0; i < Catalog.Legends.Length; i++)
             {
                 ItemBase entry = Catalog.Legends[(i + skip) % Catalog.Legends.Length];
-                if (entry.Slot == slot) return Make(entry, Rarity.Legendary, level);
+                if (entry.Slot == slot && !entry.Dark) return Make(entry, Rarity.Legendary, level);
             }
             return Make(Catalog.Legends[0], Rarity.Legendary, level);
         }
 
         public static Item Legend(int level)
         {
-            return Make(Catalog.Legends[Random.Range(0, Catalog.Legends.Length)], Rarity.Legendary, level);
+            ItemBase entry;
+            do entry = Catalog.Legends[Random.Range(0, Catalog.Legends.Length)]; while (entry.Dark);
+            return Make(entry, Rarity.Legendary, level);
+        }
+
+        /// <summary>Um dos lendários que só existem no Submundo.</summary>
+        public static Item FromBelow(int level)
+        {
+            ItemBase entry;
+            do entry = Catalog.Legends[Random.Range(0, Catalog.Legends.Length)]; while (!entry.Dark);
+            return Make(entry, Rarity.Legendary, level);
         }
 
         static Item Make(ItemBase entry, Rarity rarity, int level)

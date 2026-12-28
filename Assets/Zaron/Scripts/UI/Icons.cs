@@ -14,17 +14,29 @@ namespace Zaron
         const int Side = 8;
         static readonly Dictionary<int, Sprite> cut = new Dictionary<int, Sprite>();
         static List<KeyValuePair<string, int>> names;
-        static readonly Sprite[] powers = new Sprite[24];
+        static readonly Sprite[] powers = new Sprite[32];
 
         public static Sprite Of(Item item) { return Find(item.Base.Name); }
 
-        /// <summary>Imagem de um poder, da folha Poderes.png (8 x 4), feita por Tools/Arte/poderes.py.</summary>
+        /// <summary>Imagem de um poder ou o retrato de uma fera, da folha Poderes.png (8 x 4). Feita por Tools/Arte/poderes.py e feras.py.</summary>
         public static Sprite Power(int index)
         {
             if (powers[index] != null) return powers[index];
             Texture2D sheet = Resources.Load<Texture2D>("Zaron/Texturas/Poderes");
             float size = sheet.width / (float)Side;
             return powers[index] = Sprite.Create(sheet, new Rect(index % Side * size, sheet.height - (index / Side + 1) * size, size, size), new Vector2(0.5f, 0.5f));
+        }
+
+        static readonly Sprite[] beasts = new Sprite[PetKind.Count * 4];
+
+        /// <summary>Uma forma de uma fera, da folha Feras.png (4 formas por linha). Feita por Tools/Arte/feras.py.</summary>
+        public static Sprite Beast(int kind, int form)
+        {
+            int index = kind * 4 + form;
+            if (beasts[index] != null) return beasts[index];
+            Texture2D sheet = Resources.Load<Texture2D>("Zaron/Texturas/Feras");
+            float size = sheet.width / 4f;
+            return beasts[index] = Sprite.Create(sheet, new Rect(form * size, sheet.height - (kind + 1) * size, size, size), new Vector2(0.5f, 0.5f));
         }
 
         /// <summary>Modelo 3D do equipamento, feito por Tools/Arte/itens3d.py na mesma ordem das imagens.</summary>

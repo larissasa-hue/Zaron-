@@ -44,8 +44,18 @@ namespace Zaron
         public List<string> Known = new List<string>();
         public List<SavedCount> Slain = new List<SavedCount>();
 
+        // Feras: quais, o laço e quantos inimigos cada uma derrubou
+        public bool[] Pets = new bool[0];
+        public int[] Bonds = new int[0], PetKills = new int[0];
+        public int Companion = -1;
+
+        // Casa no Refúgio: lugares da grade, peças e quando cada coisa cresce de novo
+        public int Wood = 40, Stone = 30;
+        public List<int> HomeSpots = new List<int>(), HomePieces = new List<int>();
+        public int[] HomeTimes = new int[0];
+
         // Mundo
-        public int City, Kills, CountBest;
+        public int City, Kills, CountBest, Deepest;
         public int[] Waves = new int[0];
         public bool[] BossDown = new bool[0], BossMet = new bool[0];
         public bool TameDragon, FatePending;

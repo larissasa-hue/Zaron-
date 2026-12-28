@@ -15,7 +15,7 @@ namespace Zaron
         public Action Use { get; private set; }
         float range;
 
-        public static void Place(Transform parent, Vector3 position, float range, string label, Action use)
+        public static Interactable Place(Transform parent, Vector3 position, float range, string label, Action use)
         {
             GameObject item = new GameObject("Uso: " + label);
             item.transform.SetParent(parent, false);
@@ -24,6 +24,7 @@ namespace Zaron
             spot.range = range;
             spot.Label = label;
             spot.Use = use;
+            return spot;
         }
 
         void OnEnable() { all.Add(this); }

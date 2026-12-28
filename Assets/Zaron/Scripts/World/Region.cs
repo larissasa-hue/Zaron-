@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace Zaron
 {
-    public enum RegionId { Valdrea, Orvhal, Swamp, Nevhara, Volcano, Forest, Desert, Azhkar, Nest }
+    public enum RegionId { Valdrea, Orvhal, Swamp, Nevhara, Volcano, Forest, Desert, Azhkar, Nest, Underworld, Refuge }
 
     /// <summary>Um lugar do mapa: cidade segura ou região com hordas e chefe.</summary>
     public class Region
@@ -26,6 +26,28 @@ namespace Zaron
         /// <summary>Chão molhado, de 0 a 1: poças, umidade e reflexo das luzes.</summary>
         public float Wet;
         public string Music = "musica_campo", Ambience = "amb_vento";
+
+        /// <summary>Quantos lugares existem, contando os que não estão no mapa.</summary>
+        public const int Count = 11;
+
+        /// <summary>Embaixo de tudo. Só se chega por uma fenda, e só se sai vencendo ou caindo.</summary>
+        public static readonly Region Underworld = new Region
+        {
+            Id = RegionId.Underworld, Wet = 0.55f, Name = "Submundo", Danger = 5,
+            Text = "O que os deuses jogaram fora. Fendas levam até aqui, e cada camada é pior e mais rica.",
+            Small = EnemyKind.Shade, Large = EnemyKind.Demon, Boss = EnemyKind.Archon,
+            Sky = new Color(0.72f, 0.42f, 0.95f), SkyStrength = 0.62f, Ambient = new Color(0.15f, 0.10f, 0.18f), Mist = new Color(0.10f, 0.035f, 0.11f, 0.30f), Music = "musica_trevas", Ambience = "amb_fogo"
+        };
+
+        /// <summary>A clareira do jogador, onde ele constrói a casa. Sem inimigos.</summary>
+        public static readonly Region Refuge = new Region
+        {
+            Id = RegionId.Refuge, Wet = 0.12f, Name = "Refúgio",
+            Text = "Uma clareira que ninguém reclamou. Construa sua casa aqui.",
+            Sky = new Color(0.66f, 0.74f, 0.96f), SkyStrength = 1.0f, Ambient = new Color(0.20f, 0.21f, 0.24f), Mist = new Color(0.07f, 0.08f, 0.09f, 0.14f), Music = "musica_neve"
+        };
+
+        public static Region Of(RegionId id) { return id == RegionId.Underworld ? Underworld : id == RegionId.Refuge ? Refuge : All[(int)id]; }
 
         /// <summary>Estradas do mapa. Dá para ir a pé de uma ponta à outra.</summary>
         static readonly RegionId[,] roads =

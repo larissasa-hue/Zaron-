@@ -28,6 +28,15 @@ namespace Zaron
         public bool PowerElixirPressed { get; private set; }
         public bool StoneElixirPressed { get; private set; }
         public bool MysticPressed { get; private set; }
+        public bool PetPressed { get; private set; }
+        public bool HomePressed { get; private set; }
+        public bool BuildPressed { get; private set; }
+
+        /// <summary>Modo de construção: o ataque coloca a peça, o segundo poder gira e o primeiro retira.</summary>
+        public bool Building { get; set; }
+        public bool BuildHeld { get; private set; }
+        public bool BuildTurn { get; private set; }
+        public bool BuildRemove { get; private set; }
         /// <summary>Poder pedido neste quadro, de 0 a 3, ou -1.</summary>
         public int AbilityPressed { get; private set; }
         public bool CodexPressed { get; private set; }
@@ -86,7 +95,8 @@ namespace Zaron
         {
             stickSeen = attackSeen = false;
             SkillPressed = PowerPressed = DodgePressed = PotionPressed = false;
-            PowerElixirPressed = StoneElixirPressed = MenuPressed = UsePressed = BagPressed = MysticPressed = CodexPressed = false;
+            PowerElixirPressed = StoneElixirPressed = MenuPressed = UsePressed = BagPressed = MysticPressed = CodexPressed = PetPressed = HomePressed = BuildPressed = false;
+            BuildHeld = BuildTurn = BuildRemove = false;
             AbilityPressed = -1;
 
             ReadTouches();
@@ -107,12 +117,20 @@ namespace Zaron
             asked = -1;
             askedSkill = askedPower = false;
 
+            if (Building && Ui.Modal == null)
+            {
+                BuildHeld = AttackHeld || PointerHeld;
+                BuildTurn = PowerPressed;
+                BuildRemove = SkillPressed;
+                AttackHeld = PointerHeld = SkillPressed = PowerPressed = false;
+                AbilityPressed = -1;
+            }
             if (Ui.Modal == null) return;
             AbilityPressed = -1;
             // Com uma janela aberta, nada chega ao personagem.
             Move = Vector2.zero;
             AttackHeld = PointerHeld = SkillPressed = PowerPressed = DodgePressed = PotionPressed = false;
-            PowerElixirPressed = StoneElixirPressed = MysticPressed = false;
+            PowerElixirPressed = StoneElixirPressed = MysticPressed = PetPressed = false;
         }
 
         /// <summary>O clique que cai em um botão da interface não vira ordem de andar.</summary>
@@ -193,6 +211,9 @@ namespace Zaron
                 PowerElixirPressed |= k.zKey.wasPressedThisFrame;
                 StoneElixirPressed |= k.xKey.wasPressedThisFrame;
                 MysticPressed |= k.vKey.wasPressedThisFrame;
+                PetPressed |= k.tKey.wasPressedThisFrame;
+                HomePressed |= k.hKey.wasPressedThisFrame;
+                BuildPressed |= k.gKey.wasPressedThisFrame;
                 if (k.f11Key.wasPressedThisFrame) Desktop.ToggleScreen();
                 CodexPressed |= k.cKey.wasPressedThisFrame;
                 UsePressed |= k.fKey.wasPressedThisFrame;
@@ -241,6 +262,9 @@ namespace Zaron
             PowerElixirPressed |= Input.GetKeyDown(KeyCode.Z);
             StoneElixirPressed |= Input.GetKeyDown(KeyCode.X);
             MysticPressed |= Input.GetKeyDown(KeyCode.V);
+            PetPressed |= Input.GetKeyDown(KeyCode.T);
+            HomePressed |= Input.GetKeyDown(KeyCode.H);
+            BuildPressed |= Input.GetKeyDown(KeyCode.G);
             if (Input.GetKeyDown(KeyCode.F11)) Desktop.ToggleScreen();
             CodexPressed |= Input.GetKeyDown(KeyCode.C);
             UsePressed |= Input.GetKeyDown(KeyCode.F);

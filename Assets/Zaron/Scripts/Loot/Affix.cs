@@ -9,7 +9,7 @@ namespace Zaron
     public enum AffixKind { Damage, Life, Critical, CriticalDamage, Haste, Leech, Energy, Armor, Thorns, Hunter, Gold, Luck }
 
     /// <summary>Poder único de cada lendário. Muda o jeito de jogar, não só os números.</summary>
-    public enum LegendPower { None, BellToll, DragonBite, SandThirst, ForgedSkin, Regrowth, DeadWind, ThreeHouses, ColdHeart, BlackSun }
+    public enum LegendPower { None, BellToll, DragonBite, SandThirst, ForgedSkin, Regrowth, DeadWind, ThreeHouses, ColdHeart, BlackSun, SoulReap, NightCrown }
 
     public class Affix
     {

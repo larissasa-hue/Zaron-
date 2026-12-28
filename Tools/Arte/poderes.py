@@ -57,4 +57,5 @@ if __name__ == '__main__':
         for i, img in pool.imap_unordered(job, range(24)):
             haze = gaussian_filter(np.random.default_rng(i).standard_normal((CELL, CELL)), 22); haze = haze / haze.std(); back = np.array(TINT[i // 6]) * (1.55 * np.clip(1.15 - r, 0, 1) ** 1.3 * (1 + .30 * haze))[..., None] + .012
             back = np.clip(back, 0, 1) ** (1 / 2.2); a = img[..., 3:] / 255.; out = img[..., :3] / 255. * a + back * (1 - a); sheet[i // 8 * CELL:i // 8 * CELL + CELL, i % 8 * CELL:i % 8 * CELL + CELL] = np.dstack([out * 255, np.full((CELL, CELL), 255)]).clip(0, 255).astype(np.uint8)
+    if os.path.exists(OUT + '/Poderes.png'): sheet[CELL * 3:] = np.asarray(Image.open(OUT + '/Poderes.png'))[CELL * 3:]   # retratos das feras (feras.py)
     Image.fromarray(sheet).save(OUT + '/Poderes.png'); print('Poderes.png')

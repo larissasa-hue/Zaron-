@@ -65,7 +65,7 @@ namespace Zaron
         /// <summary>Objetos místicos, na ordem de MysticKind, e o que está no atalho.</summary>
         public readonly int[] Mystics = new int[Catalog.Mystics.Length];
         public MysticKind Quick { get; set; }
-        public float LuckFactor { get { return (Time.time < luckUntil ? 2.2f : 1f) * (1f + 0.01f * Bonus(AffixKind.Luck)); } }
+        public float LuckFactor { get { return (Time.time < luckUntil ? 2.2f : 1f) * (1f + 0.01f * (Bonus(AffixKind.Luck) + Boon(PetGift.Howl))); } }
 
         /// <summary>O que o jogador já teve na mão e quantos de cada monstro já venceu. Alimenta o Códice.</summary>
         public readonly HashSet<string> Known = new HashSet<string>();
@@ -100,7 +100,7 @@ namespace Zaron
 
         /// <summary>Quanto um golpe crítico multiplica.</summary>
         public float CriticalPower { get { return 2f + 0.01f * Bonus(AffixKind.CriticalDamage); } }
-        public float HasteFactor { get { return 1f + 0.01f * Mathf.Min(50, Bonus(AffixKind.Haste) + 6 * Rank(TalentKind.Haste)); } }
+        public float HasteFactor { get { return 1f + 0.01f * Mathf.Min(50, Bonus(AffixKind.Haste) + 6 * Rank(TalentKind.Haste)) + 0.01f * Boon(PetGift.Pack) + (Pet.Active != null && Pet.Active.Kind.Gift == PetGift.Pack && Pet.Active.Form == 3 && Pet.Active.Frenzied ? 0.3f : 0f); } }
         public float EnergyFactor { get { return 1f + 0.01f * Bonus(AffixKind.Energy); } }
         public float SkillFactor { get { return 1f + 0.08f * Rank(TalentKind.SkillPower); } }
         public float SkillCost { get { return Hero.SkillCost * (1f - 0.08f * Rank(TalentKind.SkillCost)); } }
@@ -114,7 +114,7 @@ namespace Zaron
         public bool BagFull { get { return Bag.Count >= BagSize; } }
 
         /// <summary>Chance de golpe crítico dada pelo artefato, de 0 a 1.</summary>
-        public float CriticalBonus { get { return 0.01f * ((Relic != null ? Relic.Power : 0) + Bonus(AffixKind.Critical) + 2 * Rank(TalentKind.Critical)); } }
+        public float CriticalBonus { get { return 0.01f * ((Relic != null ? Relic.Power : 0) + Bonus(AffixKind.Critical) + 2 * Rank(TalentKind.Critical) + Boon(PetGift.Pounce)); } }
 
         // Melhorias permanentes, compradas na forja e na alquimia.
         public int WeaponRank { get; private set; }
@@ -156,6 +156,7 @@ namespace Zaron
                 total *= (1f + 0.06f * Strength) * (1f + 0.08f * Stage) * (House == 1 ? 1.1f : 1f) * (TearRite ? 1.1f : 1f);
                 total *= (1f + 0.01f * Bonus(AffixKind.Damage)) * (Has(LegendPower.ThreeHouses) ? 1.15f : 1f);
                 if (Has(LegendPower.BlackSun) && health.Fraction < 0.35f) total *= 1.6f;
+                total *= 1f + 0.01f * Boon(PetGift.Breath);
                 if (Time.time < warUntil) total *= 1.2f;
                 if (PowerElixirActive) total *= 1.3f;
                 if (RiteActive) total *= 1.35f;
@@ -171,6 +172,8 @@ namespace Zaron
                 float open = 1f - Mathf.Min(0.4f, 0.03f * ArmorRank);
                 open *= (1f - 0.01f * Mathf.Min(40, Bonus(AffixKind.Armor))) * (1f - 0.04f * Rank(TalentKind.Armor));
                 if (StoneElixirActive) open *= 0.7f;
+                open *= 1f - 0.01f * Boon(PetGift.Guard);
+                if (Time.time < shieldUntil) open *= 0.7f;
                 if (RiteActive) open *= 0.75f;
                 if (Time.time < shoutUntil) open *= 0.65f;
                 if (Time.time < dawnUntil) return Mathf.Min(0.85f, 1f - open * 0.4f);
@@ -185,7 +188,7 @@ namespace Zaron
 
         Health health;
         Hud hud;
-        float nextPotion, powerUntil, stoneUntil, riteUntil, shoutUntil, blessUntil, breathReady, sapTimer, luckUntil, warUntil, dawnUntil;
+        float nextPotion, powerUntil, stoneUntil, riteUntil, shoutUntil, blessUntil, breathReady, sapTimer, luckUntil, warUntil, dawnUntil, shieldUntil;
         bool saved;
 
         void Awake()
@@ -200,8 +203,114 @@ namespace Zaron
             Level = 1;
             Potions = 3;
             Fury = hero.Regen > 0f ? MaxFury : 0f;
+            Companion = -1;
+            Wood = 40;
+            Stone = 30;
             health.Setup(MaxHealthNow());
             health.Filter = FilterDamage;
+        }
+
+        // ---------- feras ----------
+
+        public readonly bool[] Pets = new bool[PetKind.Count];
+        public readonly int[] Bonds = new int[PetKind.Count], PetKills = new int[PetKind.Count];
+        /// <summary>A escolhida para ser invocada, ou -1.</summary>
+        public int Companion { get; set; }
+        const float PetRest = 25f;
+        float petReady;
+
+        /// <summary>Segundos que faltam para a fera se levantar.</summary>
+        public int PetWait { get { return Mathf.CeilToInt(Mathf.Max(0f, petReady - Time.time)); } }
+        public int PetLife(PetKind kind) { return PetLife(kind, Bonds[kind.Index]); }
+        public float PetForce(PetKind kind) { return PetForce(kind, Bonds[kind.Index]); }
+        public int PetLife(PetKind kind, int bond) { return Mathf.RoundToInt(health.Max * kind.Life * (1f + 0.15f * bond) * (1f + 0.15f * PetKind.FormOf(bond))); }
+        public float PetForce(PetKind kind, int bond) { return kind.Power * (1f + 0.10f * bond) * (1f + 0.12f * PetKind.FormOf(bond)); }
+
+        /// <summary>Vantagem da fera em campo, em %. Zero se ela não estiver de pé ou for de outro tipo.</summary>
+        public float Boon(PetGift gift)
+        {
+            Pet pet = Pet.Active;
+            return pet != null && !pet.IsDown && pet.Kind.Gift == gift ? pet.Kind.BoonOf(pet.Form) : 0f;
+        }
+
+        /// <summary>Segura 30% do dano por alguns segundos.</summary>
+        public void Shield(float seconds) { shieldUntil = Mathf.Max(shieldUntil, Time.time + seconds); }
+
+        /// <summary>Entrega a oferta. Devolve false se faltar alguma coisa.</summary>
+        public bool Tame(PetKind kind)
+        {
+            if (Pets[kind.Index] || !Pay(kind.Offer)) return false;
+            Pets[kind.Index] = true;
+            Companion = kind.Index;
+            petReady = 0f;
+            return true;
+        }
+
+        public void PetFell()
+        {
+            petReady = Time.time + PetRest;
+            Warn("Sua fera caiu. Ela volta em " + (int)PetRest + " segundos.");
+        }
+
+        /// <summary>O laço cresce com cada inimigo que cai enquanto a fera está em campo.</summary>
+        public void PetKill(PetKind kind)
+        {
+            int index = kind.Index;
+            if (Bonds[index] >= PetKind.MaxBond || ++PetKills[index] < PetKind.BondGoal(Bonds[index])) return;
+            PetKills[index] = 0;
+            Bonds[index]++;
+            Sound.Play("fera_feliz");
+            if (PetKind.FormOf(Bonds[index]) != PetKind.FormOf(Bonds[index] - 1))
+            {
+                if (Pet.Active != null) Pet.Active.Evolve();
+                hud.Announce(kind.TitleOf(Bonds[index]).ToUpper(), new Color(0.65f, 0.95f, 1f));
+                hud.Loot(kind.Name + " se transformou! " + kind.GiftOf(PetKind.FormOf(Bonds[index])) + " Para você: " + kind.BoonText(PetKind.FormOf(Bonds[index])) + ".", new Color(0.65f, 0.95f, 1f));
+                return;
+            }
+            if (Pet.Active != null)
+            {
+                Pet.Active.Health.ChangeMax(PetLife(kind));
+                Effects.Pillar(Pet.Active.transform.position, Element.Holy, 0.7f);
+            }
+            hud.Loot("Laço " + Bonds[index] + " com " + kind.TitleOf(Bonds[index]) + ": mais vida e mais dano.", new Color(1f, 0.8f, 0.4f));
+        }
+
+        // ---------- casa ----------
+
+        public int Wood { get; private set; }
+        public int Stone { get; private set; }
+        /// <summary>Conforto da casa: 1% de vida máxima por ponto.</summary>
+        public int Comfort { get; private set; }
+
+        public void SetComfort(int amount)
+        {
+            if (Comfort == amount) return;
+            Comfort = amount;
+            health.ChangeMax(MaxHealthNow());
+        }
+
+        public void AddBuilding(int wood, int stone)
+        {
+            Wood += wood;
+            Stone += stone;
+            string text = (wood > 0 ? "+" + wood + " madeira" : "") + (wood > 0 && stone > 0 ? "   " : "") + (stone > 0 ? "+" + stone + " pedra" : "");
+            Say(text, new Color(0.90f, 0.72f, 0.48f), 28);
+        }
+
+        public bool CanBuild(HomePiece piece) { return Wood >= piece.Wood && Stone >= piece.Stone && Gold >= piece.Gold; }
+
+        public void PayBuilding(HomePiece piece)
+        {
+            Wood -= piece.Wood;
+            Stone -= piece.Stone;
+            Gold -= piece.Gold;
+        }
+
+        public void ReturnBuilding(HomePiece piece)
+        {
+            Wood += piece.Wood;
+            Stone += piece.Stone;
+            Gold += piece.Gold;
         }
 
         // ---------- jogo salvo ----------
@@ -234,6 +343,12 @@ namespace Zaron
             data.Materials = (int[])Materials.Clone();
             data.Trophies = (int[])Trophies.Clone();
             data.Mystics = (int[])Mystics.Clone();
+            data.Pets = (bool[])Pets.Clone();
+            data.Bonds = (int[])Bonds.Clone();
+            data.PetKills = (int[])PetKills.Clone();
+            data.Companion = Companion;
+            data.Wood = Wood;
+            data.Stone = Stone;
             foreach (Item item in new[] { Weapon, Armor, Cloth, Relic }) if (item != null) data.Worn.Add(item.Save());
             foreach (Item item in Bag) data.Bag.Add(item.Save());
             foreach (Item item in Chest) data.Chest.Add(item.Save());
@@ -251,6 +366,8 @@ namespace Zaron
             Shards = data.Shards;
             Potions = data.Potions;
             PowerElixirs = data.PowerElixirs;
+            Wood = data.Wood;
+            Stone = data.Stone;
             StoneElixirs = data.StoneElixirs;
             WeaponRank = data.WeaponRank;
             ArmorRank = data.ArmorRank;
@@ -268,6 +385,10 @@ namespace Zaron
             SaveData.Copy(data.Materials, Materials);
             SaveData.Copy(data.Trophies, Trophies);
             SaveData.Copy(data.Mystics, Mystics);
+            SaveData.Copy(data.Pets, Pets);
+            SaveData.Copy(data.Bonds, Bonds);
+            SaveData.Copy(data.PetKills, PetKills);
+            Companion = data.Companion >= 0 && data.Companion < Pets.Length && Pets[data.Companion] ? data.Companion : -1;
             foreach (SavedItem saved in data.Worn)
             {
                 Item item = Item.Load(saved);
@@ -308,6 +429,7 @@ namespace Zaron
             }
             sapTimer += Time.deltaTime;
             float sap = 0.006f * SapRites + (Has(LegendPower.Regrowth) ? 0.015f : 0f);
+            sap += 0.01f * Boon(PetGift.Mend);
             if (sap > 0f && sapTimer >= 1f)
             {
                 sapTimer = 0f;
@@ -330,6 +452,7 @@ namespace Zaron
             float total = Hero.Health + Hero.HealthPerLevel * (Level - 1) + (Armor != null ? Armor.Power : 0) + 12 * ArmorRank + 10 * Vitality + 25 * HeartRites + 25 * WingRank;
             total *= (1f + 0.08f * Stage) * (House == 2 ? 1.12f : 1f) * (TearRite ? 1.15f : 1f);
             total *= (1f + 0.01f * Bonus(AffixKind.Life) + 0.04f * Rank(TalentKind.Life)) * (Has(LegendPower.ThreeHouses) ? 1.15f : 1f);
+            total *= 1f + 0.01f * Comfort;
             return Mathf.RoundToInt(total * (blessUntil > 0f ? 1.25f : 1f));
         }
 

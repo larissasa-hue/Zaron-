@@ -36,6 +36,7 @@ namespace Zaron
 
         Image healthGlobe, furyGlobe, hurt;
         Text healthText, furyText, info, gear, title, bag, tracker, trackerNote, announce, loot, death, trial, bossName, potionLabel, keys, powerSlot, stoneSlot, mysticSlot, use, bagButton;
+        Text homeButton, petBoon;
         RectTransform xpFill, bossBar, bossFill, stickBase, stickKnob, useButton;
         readonly RectTransform[] buttons = new RectTransform[5];
 
@@ -49,6 +50,9 @@ namespace Zaron
 
         readonly PowerSlot[] bar = new PowerSlot[2 + Ability.Count];
         RectTransform healthPlace, furyPlace;
+        Image petFrame, petPicture;
+        RectTransform petFill, petBack;
+        Text petName;
         PlayerController body;
         readonly List<Floater> floaters = new List<Floater>();
         int nextFloater;
@@ -96,6 +100,7 @@ namespace Zaron
             furyGlobe = CreateGlobe(root, "Energia", stats.Hero.ResourceColor, out furyText, out furyPlace);
             body = stats.GetComponent<PlayerController>();
             CreateBar(root);
+            CreatePet(root);
             keys = Label("Teclas", root, 20, bottom, new Vector2(0f, 212f));
 
             powerSlot = Ui.AddButton("", root, bottom, new Vector2(-420f, 44f), new Vector2(120f, 64f), 19, stats.DrinkPowerElixir);
@@ -103,13 +108,14 @@ namespace Zaron
 
             mysticSlot = Ui.AddButton("", root, bottom, new Vector2(-700f, 44f), new Vector2(168f, 64f), 17, game.UseMystic);
 
-            title = Ui.Text("Título", root, 30, topLeft, new Vector2(250f, -40f), new Vector2(440f, 40f), TextAnchor.UpperLeft);
+            title = Ui.Text("Título", root, 30, topLeft, new Vector2(330f, -40f), new Vector2(600f, 40f), TextAnchor.UpperLeft);
             title.color = Ui.Gold;
             bag = Ui.Text("Bolsa", root, 22, topLeft, new Vector2(250f, -84f), new Vector2(440f, 40f), TextAnchor.UpperLeft);
 
             Ui.AddButton("DIÁRIO", root, topRight, new Vector2(-110f, -44f), new Vector2(180f, 56f), 24, delegate { game.OpenMenu("MISSÕES"); });
             Ui.AddButton("MAPA", root, topRight, new Vector2(-290f, -44f), new Vector2(150f, 56f), 24, delegate { game.OpenMenu("MAPA"); });
             bagButton = Ui.AddButton("MOCHILA", root, topRight, new Vector2(-476f, -44f), new Vector2(210f, 56f), 24, delegate { game.OpenMenu("MOCHILA"); });
+            homeButton = Ui.AddButton("CASA", root, topRight, new Vector2(-662f, -44f), new Vector2(150f, 56f), 24, game.GoHome);
             tracker = Ui.Text("Missões", root, 22, topRight, new Vector2(-220f, -150f), new Vector2(400f, 130f), TextAnchor.UpperRight);
             trackerNote = Ui.Text("Aviso de missão", root, 22, topRight, new Vector2(-220f, -240f), new Vector2(400f, 40f), TextAnchor.UpperRight);
             trackerNote.color = Ui.Gold;
@@ -225,8 +231,9 @@ namespace Zaron
             gear.text = "Dano " + player.Damage + "   Vida " + health.Max + "   Frascos " + player.Potions;
             title.text = player.Title + (player.FreePoints > 0 ? "   +" + player.FreePoints : "");
             bagButton.text = "MOCHILA " + player.Bag.Count + "/" + PlayerStats.BagSize;
+            homeButton.text = game.AtHome ? "SAIR" : "CASA";
             bagButton.color = player.BagFull ? new Color(1f, 0.45f, 0.35f) : Ui.Parchment;
-            bag.text = "Flores " + player.Herbs + "    Estilhaços " + player.Shards + "\n" + game.Region.Name + (game.Region.City ? ", " + Places.District(player.transform.position) : game.InTrial ? "" : ", horda " + game.Wave);
+            bag.text = "Flores " + player.Herbs + "    Estilhaços " + player.Shards + "\n" + game.Region.Name + (game.Region.City ? ", " + Places.District(player.transform.position) : game.InTrial || game.AtHome ? "" : game.InRift ? ", camada " + game.Layer : ", horda " + game.Wave);
             trial.text = game.TrialText;
             trial.color = game.TrialHurry ? new Color(1f, 0.35f, 0.25f) : new Color(0.55f, 0.80f, 1f);
             death.text = player.IsDead ? "VOCÊ CAIU" : "";
@@ -260,6 +267,7 @@ namespace Zaron
             UpdateBubbles(step);
             UpdateTouch();
             UpdateBar();
+            UpdatePet();
         }
 
         void UpdateQuests()
@@ -294,6 +302,41 @@ namespace Zaron
             Color color = floater.Color;
             color.a = Mathf.Clamp01((FloatTime - floater.Age) * 3f);
             floater.Text.color = color;
+        }
+
+        /// <summary>Retrato da fera, embaixo do nome do lugar. Tocar nele invoca ou dispensa.</summary>
+        void CreatePet(Transform root)
+        {
+            Vector2 corner = new Vector2(0f, 1f), middle = new Vector2(0.5f, 0.5f);
+            petFrame = Ui.Framed("Fera", root, Color.white, Ui.Slot);
+            Ui.Place(petFrame.rectTransform, corner, new Vector2(74f, -184f), Vector2.one * 92f);
+            petPicture = Ui.Image("Retrato", petFrame.transform, Color.white, null);
+            Ui.Place(petPicture.rectTransform, middle, Vector2.zero, Vector2.one * 74f);
+            petBack = Ui.Image("Vida da fera", root, new Color(0f, 0f, 0f, 0.8f), null).rectTransform;
+            Ui.Place(petBack, corner, new Vector2(224f, -204f), new Vector2(190f, 10f));
+            petFill = BarFill(petBack, new Color(0.35f, 0.75f, 0.35f));
+            petName = Ui.Text("Nome da fera", root, 20, corner, new Vector2(262f, -176f), new Vector2(268f, 30f), TextAnchor.MiddleLeft);
+            petBoon = Ui.Text("Vantagem da fera", root, 17, corner, new Vector2(292f, -224f), new Vector2(328f, 26f), TextAnchor.MiddleLeft);
+            petBoon.color = new Color(0.65f, 0.95f, 0.75f);
+            Ui.Listen(petFrame.rectTransform, delegate { game.TogglePet(); });
+        }
+
+        void UpdatePet()
+        {
+            bool owned = player.Companion >= 0;
+            petFrame.gameObject.SetActive(owned);
+            petName.gameObject.SetActive(owned);
+            Pet pet = Pet.Active;
+            bool out_ = owned && pet != null && !pet.IsDown;
+            petBack.gameObject.SetActive(out_);
+            petBoon.text = out_ ? pet.Kind.BoonText(pet.Form) : "";
+            if (!owned) return;
+            PetKind kind = PetKind.All[player.Companion];
+            petPicture.sprite = Icons.Beast(kind.Index, PetKind.FormOf(player.Bonds[player.Companion]));
+            petPicture.color = out_ ? Color.white : new Color(0.42f, 0.42f, 0.45f);
+            petFrame.color = out_ ? new Color(0.65f, 0.95f, 0.70f) : new Color(0.50f, 0.46f, 0.42f);
+            petName.text = kind.TitleOf(player.Bonds[player.Companion]) + (out_ ? "" : player.PetWait > 0 ? "\nDescansa: " + player.PetWait + " s" : input.UsingTouch ? "\nToque para invocar" : "\nInvocar  [T]");
+            if (out_) petFill.anchorMax = new Vector2(pet.Health.Fraction, 1f);
         }
 
         void CreateBar(Transform root)

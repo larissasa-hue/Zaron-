@@ -235,6 +235,16 @@ namespace Zaron
                 .Do("Outra hora.", null);
         }
 
+        /// <summary>Quem mora na casa do jogador.</summary>
+        public static Talk Lodger(int who, HomeScene scene)
+        {
+            Resident person = Resident.All[who];
+            bool ready = scene.GiftReady(who);
+            Talk hello = new Talk(person.Name, person.Voice, person.Hello + (ready ? " Juntei umas coisas para você." : ""));
+            if (ready) hello.Do("Aceitar: " + person.GiftText + ".", delegate { scene.TakeGift(who); });
+            return hello.Ask("De onde você veio?", new Talk(person.Name, person.Voice, person.Story).Do("Fique o quanto quiser.", null)).Do("Até logo.", null);
+        }
+
         public static Talk Mount(ArenaGame game)
         {
             return new Talk("Vhalgaroth", "g", "O céu está limpo. Suba e segure nas escamas mais velhas.").Do("Voar.", delegate { game.OpenMenu("VOO"); }).Do("Agora não.", null);

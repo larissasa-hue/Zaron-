@@ -4,6 +4,9 @@ using UnityEngine.SceneManagement;
 
 namespace Zaron
 {
+    /// <summary>O que pode acontecer com o céu no meio das hordas.</summary>
+    public enum WorldEvent { None, BloodMoon, StarFall, DarkTide, Eclipse }
+
     /// <summary>
     /// Conduz o jogo: escolha do personagem, viagem entre lugares, hordas, chefes, coleta e recompensas.
     /// A cada cinco hordas de uma região aparece o chefe dela.
@@ -28,7 +31,7 @@ namespace Zaron
         public Shop[] Shops { get; private set; }
         public PlayerStats Stats { get { return stats; } }
 
-        readonly int[] waves = new int[Region.All.Length];
+        readonly int[] waves = new int[Region.Count];
         readonly bool[] bossDown = new bool[EnemyKind.Bosses.Length];
         readonly bool[] bossMet = new bool[EnemyKind.Bosses.Length];
         readonly List<LootDrop> herbs = new List<LootDrop>();
@@ -74,7 +77,7 @@ namespace Zaron
         }
 
         /// <summary>Quanto os inimigos cresceram: lugar e horda, ou nível da Contagem.</summary>
-        float Growth { get { return InTrial ? 7f + 1.3f * trialLevel : Region.Danger + Mathf.Max(0, Wave - 1); } }
+        float Growth { get { return InRift ? riftDanger + 1.6f * Layer : InTrial ? 7f + 1.3f * trialLevel : Region.Danger + Mathf.Max(0, Wave - 1); } }
 
         void Awake()
         {
@@ -103,6 +106,9 @@ namespace Zaron
             CreatePlayer(hero, female);
             if (saved != null)
             {
+                Home.Load(saved.HomeSpots, saved.HomePieces);
+                SaveData.Copy(saved.HomeTimes, HomeTimes);
+                stats.SetComfort(Home.Comfort);
                 stats.Load(saved);
                 player.Teleport(Arrival, 45f);
                 view.Setup(player.transform);
@@ -132,6 +138,7 @@ namespace Zaron
             SaveData.Copy(data.BossMet, bossMet);
             Kills = data.Kills;
             TrialBest = data.CountBest;
+            DeepestLayer = data.Deepest;
             fatePending = data.FatePending;
             Places.TameDragon = data.TameDragon;
             Region city = Region.All[Mathf.Clamp(data.City, 0, Region.All.Length - 1)];
@@ -151,6 +158,10 @@ namespace Zaron
             data.City = (int)lastCity.Id;
             data.Kills = Kills;
             data.CountBest = TrialBest;
+            data.Deepest = DeepestLayer;
+            data.HomeSpots.AddRange(Home.Placed.Keys);
+            data.HomePieces.AddRange(Home.Placed.Values);
+            data.HomeTimes = (int[])HomeTimes.Clone();
             data.Waves = (int[])waves.Clone();
             // Horda pela metade não conta: na volta ela começa inteira.
             if (waveRunning) data.Waves[(int)Region.Id] = Mathf.Max(0, Wave - 1);
@@ -189,6 +200,9 @@ namespace Zaron
             if (input.BagPressed && !journal.IsOpen) OpenMenu("MOCHILA");
             if (input.CodexPressed && !journal.IsOpen) OpenMenu("CÓDICE");
             if (input.MysticPressed && !journal.IsOpen) UseMystic();
+            if (input.PetPressed && !journal.IsOpen) TogglePet();
+            if (input.HomePressed && !journal.IsOpen) GoHome();
+            if (beast != null && beastOffer != null && Time.time >= beastLeaves) LoseBeast();
             if (input.UsePressed && !journal.IsOpen) hud.UseNear();
 
             if (stats.IsDead)
@@ -201,6 +215,7 @@ namespace Zaron
                 Gossip();
                 return;
             }
+            if (AtHome) return;
             if (fateAt > 0f && Time.time >= fateAt)
             {
                 fateAt = -1f;
@@ -214,12 +229,22 @@ namespace Zaron
                 return;
             }
 
+            if (InRift)
+            {
+                RunRift();
+                return;
+            }
+            RunEvent();
+
             if (waveRunning && EnemyAI.Alive.Count == 0)
             {
                 waveRunning = false;
                 // Depois de um chefe há tempo para recolher tudo e viajar.
                 nextWaveAt = Time.time + (Wave % BossEvery == 0 ? 14f : timeBetweenWaves);
                 Quests.Report(Goal.Wave, Wave);
+                stats.AddBuilding(4 + Mathf.Min(Wave, 6), 3 + Mathf.Min(Wave, 6) / 2);
+                MaybeRift();
+                EventWaveDone();
             }
             if (!waveRunning && Time.time >= nextWaveAt) StartWave();
         }
@@ -228,11 +253,373 @@ namespace Zaron
         {
             if (stats.IsDead) return;
             if (tab == "FONTE") Wish();
+            else if (tab == "FENDA") EnterRift(1);
+            else if (tab == "DESCER") EnterRift(Layer + 1);
+            else if (tab == "SUBIR") LeaveRift();
             else if (tab == "VOLTAR") Travel(lastCity);
             else if (tab.StartsWith("CONTAGEM:")) StartTrial(int.Parse(tab.Substring(9)));
             else if (tab.StartsWith("ESTRADA:")) Walk(Region.All[int.Parse(tab.Substring(8))]);
             else if (tab.StartsWith("FALA:")) Speak(tab.Substring(5));
             else journal.Open(tab);
+        }
+
+        // ---------- casa ----------
+
+        public readonly HomeData Home = new HomeData();
+        /// <summary>Total de abates em que cada árvore, rocha, horta, brincadeira ou presente volta.</summary>
+        public readonly int[] HomeTimes = new int[16];
+        public bool AtHome { get { return Region.Id == RegionId.Refuge; } }
+        HomeScene homeScene;
+
+        /// <summary>Vai para o Refúgio ou volta para a última cidade.</summary>
+        public void GoHome()
+        {
+            if (stats.IsDead) return;
+            if (AtHome) { Travel(lastCity); return; }
+            if (Boss != null || InTrial || InRift || EnemyAI.Nearest(player.transform.position, 40f) != null)
+            {
+                stats.Warn("Só dá para ir para casa sem inimigos por perto.");
+                return;
+            }
+            Travel(Region.Refuge);
+            if (Home.Placed.Count == 0) hud.Loot("Esta clareira é sua. Toque em CONSTRUIR para erguer a primeira parede.", Ui.Parchment);
+        }
+
+        // ---------- Submundo ----------
+
+        public bool InRift { get; private set; }
+        /// <summary>Camada atual, a partir de 1. A mais funda já vencida fica no jogo salvo.</summary>
+        public int Layer { get; private set; }
+        public int DeepestLayer { get; private set; }
+        const int PacksPerLayer = 3;
+        Region riftFrom;
+        GameObject rift;
+        int packs;
+        float riftDanger, nextShade;
+        bool layerWon;
+
+        /// <summary>Às vezes, uma fenda se abre depois da horda. Depois do chefe, sempre.</summary>
+        void MaybeRift()
+        {
+            if (rift != null || Wave < 3) return;
+            if (Wave % BossEvery == 0 || Random.value < 0.22f) OpenRift();
+        }
+
+        void OpenRift()
+        {
+            Vector3 spot = FreeSpot();
+            for (int i = 0; i < 20 && ((spot - player.transform.position).magnitude < 5f || (spot - player.transform.position).magnitude > 14f); i++) spot = FreeSpot();
+            rift = Models.Create("PortalTrevas", Places.Root, spot, 205f, 0.85f);
+            Light glow = new GameObject("Luz").AddComponent<Light>();
+            glow.transform.SetParent(rift.transform, false);
+            glow.transform.localPosition = new Vector3(0f, 2f, 1.6f);
+            glow.type = LightType.Point;
+            glow.color = new Color(1f, 0.16f, 0.42f);
+            glow.range = 10f;
+            glow.intensity = 2.6f;
+            Effects.Pool("Fenda", rift.transform, 4f, new Color(0.9f, 0.08f, 0.35f, 0.5f)).transform.localPosition = Vector3.up * 0.1f;
+            Effects.Dust(spot, 3f, 24);
+            Interactable.Place(Places.Root, spot + Quaternion.Euler(0f, 205f, 0f) * Vector3.back * -1.4f, 3f, "Descer ao Submundo", delegate { OpenMenu("FENDA"); });
+            view.Shake(0.5f);
+            Sound.Play("chefe", 0.5f);
+            hud.Announce("UMA FENDA SE ABRIU", new Color(1f, 0.25f, 0.5f));
+            hud.Loot("Ela leva ao Submundo: monstros das trevas e tesouros que não existem aqui em cima.", new Color(1f, 0.5f, 0.7f));
+        }
+
+        void EnterRift(int layer)
+        {
+            if (!InRift)
+            {
+                riftFrom = Region;
+                riftDanger = Region.Danger + 3f;
+            }
+            Region from = riftFrom;
+            float danger = riftDanger;
+            Travel(Region.Underworld);
+            riftFrom = from;
+            riftDanger = danger;
+            InRift = true;
+            Layer = layer;
+            packs = 0;
+            layerWon = false;
+            nextShade = Time.time + 2f;
+            hud.Announce("SUBMUNDO, CAMADA " + layer, new Color(0.85f, 0.45f, 1f));
+        }
+
+        void LeaveRift()
+        {
+            Region back = riftFrom ?? lastCity;
+            Travel(back);
+        }
+
+        void RunRift()
+        {
+            if (layerWon || EnemyAI.Alive.Count > 0 || Time.time < nextShade) return;
+            if (packs > PacksPerLayer) return;
+            packs++;
+            nextShade = Time.time + 2.5f;
+            if (packs <= PacksPerLayer)
+            {
+                int count = Mathf.Min(6 + Layer + packs, 14);
+                for (int i = 0; i < count; i++) Spawn(i % 3 == 2 ? EnemyKind.Gnawer : EnemyKind.Shade, 360f / count * i, Random.value < 0.07f ? AnyTrait() : EliteTrait.None);
+                for (int i = 0; i < Mathf.Min(packs - 1 + Layer / 2, 3); i++) Spawn(EnemyKind.Demon, Random.Range(0f, 360f), Random.value < 0.15f ? AnyTrait() : EliteTrait.None);
+                if (packs == 2) MaybeBeast();
+                Sound.Play("sino", 0.35f);
+                return;
+            }
+            Boss = Spawn(EnemyKind.Archon, 0f, EliteTrait.None);
+            for (int i = 0; i < 4; i++) Spawn(EnemyKind.Shade, 90f * i + 45f, EliteTrait.None);
+            view.Shake(0.6f);
+            Sound.Music("musica_chefe");
+            hud.Announce(Boss.Kind.Name, new Color(0.85f, 0.45f, 1f));
+        }
+
+        /// <summary>O guardião caiu: o cofre se abre e aparecem a escada e a saída.</summary>
+        void WinLayer(Vector3 position)
+        {
+            layerWon = true;
+            foreach (EnemyAI enemy in EnemyAI.Snapshot())
+            {
+                enemy.gameObject.SetActive(false);
+                Destroy(enemy.gameObject);
+            }
+            DeepestLayer = Mathf.Max(DeepestLayer, Layer);
+            Sound.Music(Region.Music);
+            Sound.Play("missao");
+            view.Shake(0.9f);
+            hud.Announce("A CAMADA É SUA", new Color(1f, 0.8f, 0.35f));
+            Vector3 vault = new Vector3(0f, 0f, 3.2f);
+            Models.Create("Cofre", Places.Root, vault, 200f, 0.95f);
+            Effects.Beam("Tesouro", Places.Root, 9f, 1.6f, new Color(1f, 0.5f, 0.85f, 0.8f)).transform.localPosition = vault;
+            Effects.Pillar(vault, Element.Holy, 1.4f);
+            Interactable opening = null;
+            opening = Interactable.Place(Places.Root, vault + Vector3.back * 0.9f, 2.6f, "Abrir o cofre", delegate
+            {
+                Destroy(opening.gameObject);
+                OpenVault(vault + Vector3.back * 1.8f);
+            });
+            Exit(new Vector3(-6f, 0f, -1f), "Descer à camada " + (Layer + 1), "DESCER", new Color(0.75f, 0.10f, 0.45f, 0.7f));
+            Exit(new Vector3(6f, 0f, -1f), "Voltar para " + (riftFrom ?? lastCity).Name, "SUBIR", new Color(0.10f, 0.32f, 0.70f, 0.7f));
+            Save();
+        }
+
+        void OpenVault(Vector3 place)
+        {
+            Sound.Play("bau");
+            Effects.Burst(place + Vector3.up, Element.Holy, 3f);
+            for (int i = 0; i < 6; i++) LootDrop.DropGold(place + Scatter(), 40 + 22 * Layer + stats.Level * 4, stats);
+            for (int i = 0; i < 3; i++) LootDrop.DropItem(place + Scatter() * 1.4f, Item.Roll(stats.Level + 1 + Layer / 2, (5f + Layer) * stats.LuckFactor), stats);
+            LootDrop.DropMaterial(place + Scatter(), MaterialKind.Essence, 2 + Layer, stats);
+            for (int i = 0; i < 3; i++) LootDrop.DropShard(place + Scatter(), stats, false);
+            if (Layer >= 2 || Random.value < 0.4f) LootDrop.DropMaterial(place + Scatter(), MaterialKind.Tear, 1, stats);
+            // Os dois lendários das trevas só saem daqui.
+            if (Random.value < 0.22f + 0.10f * Layer) LootDrop.DropItem(place + Scatter(), Item.FromBelow(stats.Level + 1 + Layer / 2), stats);
+        }
+
+        // ---------- eventos ----------
+
+        public WorldEvent Event { get; private set; }
+        int eventWaves;
+        float eventEnds, nextStar;
+        /// <summary>Sorte extra enquanto o evento dura.</summary>
+        float EventLuck { get { return Event == WorldEvent.BloodMoon ? 1.6f : Event == WorldEvent.Eclipse ? 2f : 1f; } }
+
+        /// <summary>No começo de uma horda, o céu pode mudar.</summary>
+        void MaybeEvent()
+        {
+            if (Event != WorldEvent.None || Wave < 2 || Random.value > 0.24f) return;
+            float roll = Random.value;
+            StartEvent(roll < 0.42f ? WorldEvent.BloodMoon : roll < 0.68f ? WorldEvent.StarFall : roll < 0.88f || Region.Danger < 2 ? WorldEvent.DarkTide : WorldEvent.Eclipse);
+        }
+
+        public void StartEvent(WorldEvent what)
+        {
+            CloseEvent();
+            Event = what;
+            eventWaves = what == WorldEvent.BloodMoon ? 3 : what == WorldEvent.Eclipse ? 2 : 1;
+            eventEnds = Time.time + (what == WorldEvent.StarFall ? 60f : 600f);
+            nextStar = Time.time + 2f;
+            string name = "", text = "";
+            Color sky = Region.Sky;
+            float power = Region.SkyStrength;
+            switch (what)
+            {
+                case WorldEvent.BloodMoon:
+                    name = "LUA DE SANGUE";
+                    text = "Por 3 hordas vêm mais inimigos e mais campeões, e os itens são mais raros.";
+                    sky = new Color(1f, 0.16f, 0.10f);
+                    power = Mathf.Max(0.95f, power * 1.25f);
+                    Sound.Play("uivo", 0.7f);
+                    break;
+                case WorldEvent.StarFall:
+                    name = "CHUVA DE ESTRELAS";
+                    text = "Por 1 minuto, estilhaços divinos caem do céu. Cuidado: as estrelas ferem quem estiver embaixo, menos você.";
+                    sky = new Color(0.55f, 0.75f, 1f);
+                    power *= 1.3f;
+                    Sound.Play("luz", 0.8f);
+                    break;
+                case WorldEvent.DarkTide:
+                    name = "MARÉ DAS TREVAS";
+                    text = "Monstros do Submundo invadem esta horda. No fim dela, uma fenda se abre.";
+                    sky = new Color(0.60f, 0.28f, 0.95f);
+                    Sound.Play("chefe", 0.5f);
+                    break;
+                default:
+                    name = "ECLIPSE";
+                    text = "Por 2 hordas o sol negro cobre o céu. Os Carniceiros sobem, e a sorte dobra.";
+                    sky = new Color(0.32f, 0.20f, 0.28f);
+                    power *= 0.55f;
+                    Sound.Play("contagem", 0.6f);
+                    break;
+            }
+            Places.Moon.color = sky;
+            Places.Moon.intensity = power;
+            Color mist = Color.Lerp(Region.Mist, new Color(sky.r * 0.14f, sky.g * 0.14f, sky.b * 0.14f, 0.3f), 0.7f);
+            Effects.MistColor = mist;
+            FilmLook.HazeColor = mist;
+            hud.Announce(name, Color.Lerp(sky, Color.white, 0.25f));
+            hud.Loot(text, Color.Lerp(sky, Color.white, 0.55f));
+        }
+
+        void RunEvent()
+        {
+            if (Event == WorldEvent.None) return;
+            if (Time.time >= eventEnds) { EndEvent(); return; }
+            if (Event != WorldEvent.StarFall || Time.time < nextStar) return;
+            nextStar = Time.time + Random.Range(2.2f, 3.6f);
+            EnemyAI victim = EnemyAI.Alive.Count > 0 && Random.value < 0.6f ? EnemyAI.Alive[Random.Range(0, EnemyAI.Alive.Count)] : null;
+            Vector3 spot = victim != null ? victim.transform.position : player.transform.position + new Vector3(Random.Range(-8f, 8f), 0f, Random.Range(-8f, 8f));
+            FallingSpell.Cast(player, spot, Element.Holy, 2.2f, 1.6f, 0.9f);
+            if (Random.value < 0.45f) LootDrop.DropShard(spot, stats, false);
+        }
+
+        /// <summary>Quem vem na horda. Nos eventos, o Submundo se mistura.</summary>
+        EnemyKind PickKind(bool large)
+        {
+            if (Event == WorldEvent.DarkTide) return large ? EnemyKind.Demon : Random.value < 0.35f ? EnemyKind.Gnawer : EnemyKind.Shade;
+            if (Event == WorldEvent.Eclipse && (large || Random.value < 0.25f)) return large ? EnemyKind.Demon : EnemyKind.Gnawer;
+            return large ? Region.Large : Region.Small;
+        }
+
+        void EventWaveDone()
+        {
+            if (Event == WorldEvent.None || Event == WorldEvent.StarFall || --eventWaves > 0) return;
+            if (Event == WorldEvent.DarkTide && rift == null) OpenRift();
+            else
+            {
+                Vector3 prize = player.transform.position + Scatter();
+                LootDrop.DropItem(prize, Item.Roll(stats.Level + 1, 5f * stats.LuckFactor), stats);
+                LootDrop.DropMaterial(prize + Scatter(), MaterialKind.Essence, 2, stats);
+            }
+            EndEvent();
+        }
+
+        void EndEvent()
+        {
+            bool shone = Event != WorldEvent.None;
+            CloseEvent();
+            if (shone) hud.Loot("O céu voltou ao normal.", Ui.Parchment);
+        }
+
+        void CloseEvent()
+        {
+            if (Event == WorldEvent.None) return;
+            Event = WorldEvent.None;
+            if (Places.Moon != null)
+            {
+                Places.Moon.color = Region.Sky;
+                Places.Moon.intensity = Region.SkyStrength;
+            }
+            Effects.MistColor = Region.Mist;
+            FilmLook.HazeColor = Region.Mist;
+        }
+
+        // ---------- feras ----------
+
+        EnemyAI beast;
+        Interactable beastOffer;
+        float beastLeaves;
+        int beastMisses;
+
+        /// <summary>Invoca a fera escolhida, ou manda descansar a que está em campo.</summary>
+        public void TogglePet()
+        {
+            if (stats.IsDead) return;
+            if (Pet.Active != null && !Pet.Active.IsDown) Pet.Dismiss();
+            else if (stats.Companion < 0) stats.Warn("Você ainda não conquistou uma fera. Elas aparecem fora das cidades, a partir da segunda horda.");
+            else if (Pet.Active != null || stats.PetWait > 0) stats.Warn("Ela ainda está se recuperando: " + Mathf.Max(1, stats.PetWait) + " segundos.");
+            else Pet.Call(PetKind.All[stats.Companion], player, stats);
+        }
+
+        /// <summary>Escolhe outra fera. Se já havia uma em campo, troca na hora.</summary>
+        public void ChoosePet(int index)
+        {
+            if (!stats.Pets[index]) return;
+            bool swap = Pet.Active != null && !Pet.Active.IsDown;
+            stats.Companion = index;
+            if (swap || Pet.Active == null && stats.PetWait <= 0) Pet.Call(PetKind.All[index], player, stats);
+        }
+
+        /// <summary>A fera do lugar pode vir junto com a horda, até ser conquistada.</summary>
+        void MaybeBeast()
+        {
+            PetKind kind = PetKind.Of(Region);
+            if (kind == null || stats.Pets[kind.Index] || beast != null || !InRift && Wave % BossEvery < 2) return;
+            if (Random.value > 0.45f && beastMisses++ < 1) return;
+            beastMisses = 0;
+            beast = Spawn(kind.Wild, Random.Range(0f, 360f), EliteTrait.None);
+            beast.Yielded += OnBeastYield;
+            hud.Announce("FERA RARA", new Color(0.65f, 0.95f, 0.75f));
+            hud.Loot(kind.Name + " apareceu. Canse a fera até ela se render.", new Color(0.65f, 0.95f, 0.75f));
+            Sound.Play("uivo", 0.6f);
+        }
+
+        void OnBeastYield(EnemyAI tired)
+        {
+            PetKind kind = PetKind.All[tired.Kind.Beast];
+            beastLeaves = Time.time + 60f;
+            beastOffer = Interactable.Place(Places.Root, tired.transform.position, 2.6f, "Conquistar " + kind.Name, OfferToBeast);
+            Effects.Pool("Fera", tired.transform, 2f / tired.Kind.Scale, new Color(0.45f, 1f, 0.65f, 0.5f)).transform.localPosition = Vector3.up * 0.2f;
+            hud.Announce("ELA SE RENDEU", new Color(0.65f, 0.95f, 0.75f));
+            hud.Loot("Chegue perto e ofereça: " + kind.Offer + ". Ela espera por 1 minuto.", new Color(0.65f, 0.95f, 0.75f));
+        }
+
+        void OfferToBeast()
+        {
+            if (beast == null) return;
+            PetKind kind = PetKind.All[beast.Kind.Beast];
+            if (!stats.Tame(kind))
+            {
+                stats.Warn(kind.Name + " quer " + kind.Offer + ". Você não tem o bastante.");
+                return;
+            }
+            Vector3 place = beast.transform.position;
+            ForgetBeast();
+            Effects.Pillar(place, Element.Holy, 1.2f);
+            Sound.Play("missao");
+            Pet.Call(kind, player, stats);
+            hud.Announce("FERA CONQUISTADA", new Color(1f, 0.8f, 0.35f));
+            hud.Loot(kind.Name + " agora luta ao seu lado. Enquanto ela estiver em campo: " + kind.BoonText(PetKind.FormOf(stats.Bonds[kind.Index])) + "." + (input.UsingTouch ? "" : " Tecla T invoca e dispensa."), new Color(1f, 0.8f, 0.35f));
+            Save();
+        }
+
+        void LoseBeast()
+        {
+            Effects.Dust(beast.transform.position, 1.2f, 12);
+            hud.Loot(beast.Kind.Name + " foi embora. Ela volta em outra horda.", new Color(0.8f, 0.8f, 0.7f));
+            ForgetBeast();
+        }
+
+        void ForgetBeast()
+        {
+            if (beast != null)
+            {
+                beast.gameObject.SetActive(false);
+                Destroy(beast.gameObject);
+            }
+            if (beastOffer != null) Destroy(beastOffer.gameObject);
+            beast = null;
+            beastOffer = null;
         }
 
         void Speak(string who)
@@ -246,6 +633,7 @@ namespace Zaron
             else if (who == "IRMÃ") line = Dialogues.Sister(this);
             else if (who == "VIÚVA") line = Dialogues.Widow(this);
             else if (who.StartsWith("CASA")) line = Dialogues.Noble(int.Parse(who.Substring(4)), this);
+            else if (who.StartsWith("MORADOR")) line = Dialogues.Lodger(int.Parse(who.Substring(7)), homeScene);
             else line = Dialogues.Merchant(int.Parse(who), this);
             talk.Open(line);
         }
@@ -378,6 +766,7 @@ namespace Zaron
             Region origin = Region;
             Travel(destination);
             player.Teleport(Places.ArrivalFrom(destination, origin), 45f);
+            if (Pet.Active != null) Pet.Active.Rejoin();
             view.Setup(player.transform);
         }
 
@@ -455,7 +844,7 @@ namespace Zaron
                     Travel(lastCity);
                     break;
                 case MysticKind.Horn:
-                    if (Region.City || Boss != null || InTrial) { stats.Warn(Region.City ? "Aqui não há chefe para chamar." : "Ele já está aqui."); return; }
+                    if (Region.City || AtHome || Boss != null || InTrial || InRift) { stats.Warn(Region.City || AtHome ? "Aqui não há chefe para chamar." : "Ele já está aqui."); return; }
                     ClearEnemies();
                     Wave = (waveRunning ? Wave - 1 : Wave) / BossEvery * BossEvery + BossEvery - 1;
                     waveRunning = false;
@@ -489,6 +878,9 @@ namespace Zaron
         public void Travel(Region destination)
         {
             InTrial = false;
+            InRift = false;
+            CloseEvent();
+            rift = null;
             ClearEnemies();
             // Quem sai no meio de uma horda a encontra inteira na volta.
             if (waveRunning) Wave = Mathf.Max(0, Wave - 1);
@@ -506,15 +898,17 @@ namespace Zaron
             Sound.Play("portal", 0.8f);
             PlayPlace();
             Places.Build(destination, OpenMenu);
+            homeScene = AtHome ? HomeScene.Enter(this, input, view, stats, hud, Home) : null;
             player.Teleport(Arrival, 45f);
             view.Setup(player.transform);
+            if (Pet.Active != null) Pet.Active.Rejoin();
             Effects.Pillar(Arrival, Element.Ice, 1.4f);
             Effects.Burst(Arrival + Vector3.up, Element.Ice, 3f);
             hud.Announce(destination.Name.ToUpper(), Ui.Gold);
             nextWaveAt = Time.time + 3.5f;
             if (destination.City) OpenShops();
-            else Grow();
-            Quests.Report(Goal.Travel, 1);
+            else if (!AtHome) Grow();
+            if (!AtHome) Quests.Report(Goal.Travel, 1);
             if (destination.Id == RegionId.Azhkar) Quests.Report(Goal.Azhkar, 1);
             Save();
         }
@@ -525,7 +919,7 @@ namespace Zaron
             foreach (Shop shop in Shops) shop.Restock(stats.Level, Region.Id == RegionId.Nevhara ? 1 : Region.Id == RegionId.Azhkar ? 2 : 0);
         }
 
-        Vector3 Arrival { get { return Region.City ? new Vector3(-5.2f, 0f, 5.4f) : new Vector3(0f, 0f, -3f); } }
+        Vector3 Arrival { get { return Region.City ? new Vector3(-5.2f, 0f, 5.4f) : AtHome ? new Vector3(0f, 0f, -16.5f) : new Vector3(0f, 0f, -3f); } }
 
         void ClearEnemies()
         {
@@ -535,6 +929,7 @@ namespace Zaron
                 Destroy(enemy.gameObject);
             }
             Boss = null;
+            ForgetBeast();
             Sound.Music(Region.Music);
         }
 
@@ -544,13 +939,15 @@ namespace Zaron
             waveRunning = true;
             Grow();
             bool bossWave = Wave % BossEvery == 0;
+            if (!bossWave) MaybeEvent();
 
-            int small = bossWave ? 5 : Mathf.Min(4 + Wave, 14);
+            int small = bossWave ? 5 : Mathf.Min(4 + Wave, 14) + (Event == WorldEvent.BloodMoon ? 4 : 0);
             int large = bossWave ? 0 : Mathf.Min((Wave + Region.Danger / 2) / 2, 3);
             int total = small + large;
             // A partir da segunda horda, às vezes um deles é campeão.
             int champion = Wave >= 2 && !bossWave && Random.value < 0.35f + 0.04f * Wave ? Random.Range(0, total) : -1;
-            for (int i = 0; i < total; i++) Spawn(i < large ? Region.Large : Region.Small, 360f / total * i, i == champion ? AnyTrait() : EliteTrait.None);
+            for (int i = 0; i < total; i++) Spawn(PickKind(i < large), 360f / total * i, i == champion || Event == WorldEvent.BloodMoon && Random.value < 0.18f ? AnyTrait() : EliteTrait.None);
+            MaybeBeast();
             if (bossWave)
             {
                 Boss = Spawn(Region.Boss, 0f, EliteTrait.None);
@@ -564,7 +961,7 @@ namespace Zaron
                 }
             }
             else Sound.Play("sino", 0.35f);
-            if (!bossWave) hud.Announce("HORDA " + Wave, new Color(0.85f, 0.2f, 0.15f));
+            if (!bossWave && (beast == null || beast.Tamed)) hud.Announce("HORDA " + Wave, new Color(0.85f, 0.2f, 0.15f));
         }
 
         /// <summary>Faz nascer flores, estilhaços e baús pelo cenário.</summary>
@@ -594,12 +991,20 @@ namespace Zaron
         /// <summary>O jogador volta mantendo tudo que evoluiu, e refaz a horda em que caiu.</summary>
         void Restart()
         {
+            if (InRift)
+            {
+                Travel(lastCity);
+                player.Respawn(Arrival);
+                hud.Announce("O SUBMUNDO DEVOLVEU VOCÊ", new Color(0.8f, 0.35f, 0.9f));
+                return;
+            }
             ClearEnemies();
             if (InTrial) trialLeft -= 10f;
             else if (!Region.City) Wave = Mathf.Max(0, Wave - 1);
             waveRunning = false;
             nextWaveAt = Time.time + 2f;
             player.Respawn(Arrival);
+            if (Pet.Active != null) Pet.Active.Rejoin();
         }
 
         IsoCamera CreateCamera()
@@ -685,6 +1090,7 @@ namespace Zaron
                 hud.Loot("Campeão: " + enemy.Title, new Color(1f, 0.6f, 0.35f));
             }
             enemy.Struck += player.Reflect;
+            if (kind.Winged) rig.SetWings("AsaDragao");
             if (kind.Boss) root.AddComponent<BossBrain>().Setup(enemy, stats, power, CallHelp);
             enemy.Hit += OnEnemyHit;
             enemy.Killed += OnEnemyKilled;
@@ -727,6 +1133,7 @@ namespace Zaron
             stats.Slain[kind.Name] = slain + 1;
             stats.AddXp(Mathf.RoundToInt(kind.Xp * (1f + 0.12f * Growth) * (enemy.Elite != EliteTrait.None ? 2.5f : 1f)));
             player.OnKill(enemy);
+            if (Pet.Active != null && !Pet.Active.IsDown) stats.PetKill(Pet.Active.Kind);
 
             Vector3 position = enemy.transform.position;
             if (enemy.Elite != EliteTrait.None) OnChampionKilled(enemy, position);
@@ -734,10 +1141,10 @@ namespace Zaron
             if (Random.value < (kind.SlamRadius > 0f ? 0.35f : 0.08f)) LootDrop.DropPotion(position + Scatter(), stats);
             int items = kind.Boss ? 4 : 1;
             // O primeiro encontro com cada chefe sempre rende um lendário.
-            if (kind.Boss && !bossDown[kind.Index]) LootDrop.DropItem(position + Scatter(), Item.Legend(stats.Level), stats);
+            if (kind.Boss && !InRift && !bossDown[kind.Index]) LootDrop.DropItem(position + Scatter(), Item.Legend(stats.Level), stats);
             for (int i = 0; i < items; i++)
             {
-                if (Random.value < kind.ItemChance) LootDrop.DropItem(position + Scatter(), Item.Roll(stats.Level, kind.Luck * stats.LuckFactor), stats);
+                if (Random.value < kind.ItemChance) LootDrop.DropItem(position + Scatter(), Item.Roll(stats.Level, kind.Luck * stats.LuckFactor * EventLuck), stats);
             }
 
             if (kind.Boss)
@@ -767,6 +1174,11 @@ namespace Zaron
             if (kind.Boss)
             {
                 Boss = null;
+                if (InRift)
+                {
+                    WinLayer(position);
+                    return;
+                }
                 if (InTrial)
                 {
                     stats.AddTrophy(kind.Index, 1);

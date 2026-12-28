@@ -28,6 +28,9 @@ RPG de ação 3D de fantasia sombria para computador (Windows), Android e iOS, f
 | Mochila | B | MOCHILA |
 | Códice | C | DIÁRIO > CÓDICE |
 | Tela cheia ou janela | F11 | |
+| Invocar ou dispensar a fera | T | Tocar no retrato dela |
+| Ir para casa e voltar | H | CASA |
+| Construir (no Refúgio) | G. Clique coloca, R gira, botão direito retira | CONSTRUIR |
 
 ## Como funciona
 
@@ -53,6 +56,96 @@ RPG de ação 3D de fantasia sombria para computador (Windows), Android e iOS, f
 - **Rituais (nas cidades):** vida máxima, regeneração, Segundo Fôlego e Ritual das Lágrimas.
 - **Progresso:** salva sozinho a cada 20 segundos, em cada viagem e ao fechar. Cada classe tem o próprio jogo salvo, e a volta é sempre na última cidade.
 - Ao morrer, o jogador perde 10% do ouro e refaz a horda.
+
+## Feras
+
+Feras raras aparecem junto com as hordas, a partir da segunda. Canse a fera até ela se render, chegue perto e entregue o que ela pede.
+Ela luta ao seu lado e dá uma vantagem enquanto está em campo. Cada vitória ao lado dela aumenta o laço; nos laços 2, 4 e 6 ela se transforma.
+A ficha completa fica em DIÁRIO > HERÓI > FERAS.
+
+### Cão do Sino
+
+Vive em: Catedral de Orvhal. Pede: 4 ossos.
+
+| Forma | Corpo | Dom | Vantagem para você |
+| --- | --- | --- | --- |
+| Cão do Sino | Ossos, trapos e um sino no pescoço. | Uiva e atordoa por 1,5 s quem está em volta. | +10% de sorte: itens mais raros |
+| Guarda do Sino | Nascem quatro chifres e os ossos clareiam. | O uivo alcança mais longe e atordoa por 2 s. | +20% de sorte: itens mais raros |
+| Sabujo do Além | Fogo azul acende na coluna. | O uivo também solta 3 espíritos que caçam. | +30% de sorte: itens mais raros |
+| Arauto dos Mortos | O fogo toma a cabeça. Os mortos o reconhecem. | O uivo solta 6 espíritos e atordoa por 2,5 s. | +45% de sorte: itens mais raros |
+
+### Lobo de Brumeth
+
+Vive em: Bosque de Brumeth. Pede: 3 flores e 4 couros.
+
+| Forma | Corpo | Dom | Vantagem para você |
+| --- | --- | --- | --- |
+| Lobo de Brumeth | Pelo cinza e juba grossa. | Frenesi: morde duas vezes mais rápido por 4 s. | +6% de rapidez nos golpes |
+| Lobo Alfa | Escurece e ganha presas longas. | O frenesi dura 6 s. | +10% de rapidez nos golpes |
+| Lobo da Lua | Luas acesas aparecem no flanco. | No frenesi, a mordida acerta todos em volta da presa. | +15% de rapidez nos golpes |
+| Lobo do Eclipse | Pelo cor de noite e gelo ao longo do dorso. | No frenesi, você também ataca 30% mais rápido. | +22% de rapidez nos golpes |
+
+### Salamandra do Lodo
+
+Vive em: Brejo de Lamúria. Pede: 5 flores e 1 essência.
+
+| Forma | Corpo | Dom | Vantagem para você |
+| --- | --- | --- | --- |
+| Salamandra do Lodo | Pele úmida com manchas acesas. | Cura 12% da sua vida quando você está ferido. | recupera 0,4% da vida por segundo |
+| Salamandra Anciã | Guelras se abrem em leque. | Cura 16%. | recupera 0,7% da vida por segundo |
+| Salamandra de Jade | Cristais de jade brotam nos ombros. | Cura 20% e congela quem está perto de você. | recupera 1% da vida por segundo |
+| Mãe das Águas | Uma crista inteira de jade, da nuca à cauda. | Cura 25% e segura 30% do dano por 6 s. | recupera 1,5% da vida por segundo |
+
+### Leoa das Dunas
+
+Vive em: Dunas de Sael. Pede: 6 couros e 1 essência.
+
+| Forma | Corpo | Dom | Vantagem para você |
+| --- | --- | --- | --- |
+| Leoa das Dunas | Pelo dourado e o colar da rainha. | Salta em um inimigo distante: triplo do dano. | +5% de chance de crítico |
+| Leoa Caçadora | Ganha juba e braceletes de ouro. | Salta de mais longe e com mais frequência. | +8% de chance de crítico |
+| Leoa do Sol | Recebe a coroa e os olhos viram ouro. | Cai com um clarão que fere todos em volta. | +12% de chance de crítico |
+| Rainha das Dunas | A juba vira raios de sol. | Se o salto matar, ela salta de novo na hora. | +18% de chance de crítico |
+
+### Urso de Magma
+
+Vive em: Garganta de Karduun. Pede: 6 ferros e 2 essências.
+
+| Forma | Corpo | Dom | Vantagem para você |
+| --- | --- | --- | --- |
+| Urso de Magma | Pelo queimado e rachaduras de brasa. | Ruge, chama os inimigos para si e bate no chão. | -6% de dano recebido |
+| Urso de Brasa | Chifres de rocha crescem na testa. | Segura os inimigos por 7 s. | -10% de dano recebido |
+| Urso Vulcânico | Placas de basalto cobrem as costas, com lava entre elas. | Anda com uma aura de brasas que queima quem chega perto. | -15% de dano recebido |
+| Montanha Viva | Um vulcão inteiro se ergue no dorso. | Enquanto ruge, você recebe 30% menos dano. | -20% de dano recebido |
+
+### Dragonete
+
+Vive em: Ninho de Vhalgaroth. Pede: 1 lágrima de dragão.
+
+| Forma | Corpo | Dom | Vantagem para você |
+| --- | --- | --- | --- |
+| Dragonete | Filhote roxo do tamanho de um lobo. | Sopra fogo em leque. | +6% de dano |
+| Dragão Jovem | Escamas azuis e asas mais largas. | O sopro vai mais longe. | +10% de dano |
+| Dragão de Ametista | Escamas de ametista que brilham no escuro. | O sopro também solta raios. | +15% de dano |
+| Herdeiro de Vhalgaroth | Escamas de ouro velho, como as do pai. | Chama 3 meteoros junto com o sopro. | +22% de dano |
+
+### Raposa das Sombras
+
+Vive em: Submundo. Pede: 6 estilhaços e 3 essências.
+
+| Forma | Corpo | Dom | Vantagem para você |
+| --- | --- | --- | --- |
+| Raposa das Sombras | Uma cauda, com a ponta em chama azul. | Lança 1 chama azul que persegue. | poderes de 1 a 4 voltam 8% mais rápido |
+| Raposa de Três Caudas | Três caudas. | Lança 3 chamas. | poderes de 1 a 4 voltam 12% mais rápido |
+| Raposa de Cinco Caudas | Cinco caudas abertas em leque. | Lança 5 chamas, e elas congelam. | poderes de 1 a 4 voltam 18% mais rápido |
+| Raposa de Sete Caudas | Sete caudas. Restam poucas assim no mundo. | Lança 7 chamas. Cada acerto devolve energia a você. | poderes de 1 a 4 voltam 25% mais rápido |
+
+## Submundo, eventos e casa
+
+- **Fendas**: podem se abrir depois das hordas (a partir da terceira) e sempre depois de um chefe. Cada camada tem três bandos, um guardião e um cofre. Os lendários Ceifa do Abismo e Coroa do Rei Sem Luz só saem daqui.
+- **Eventos do céu**: Lua de Sangue, Chuva de Estrelas, Maré das Trevas e Eclipse. Podem começar em qualquer horda, a partir da segunda.
+- **Refúgio**: clareira para construir em grade, com 18 peças. Cômodo com piso, paredes, porta, luz, mesa e cama recebe um morador, que junta presentes. O telhado se monta sozinho. Cada tipo de móvel dá 1% de vida.
+- **Madeira e pedra**: vêm das árvores e rochas do Refúgio e de cada horda vencida.
 
 ## Estrutura
 

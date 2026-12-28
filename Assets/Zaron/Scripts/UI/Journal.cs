@@ -122,6 +122,7 @@ namespace Zaron
         {
             page = 0;
             mode = 0;
+            openBeast = -1;
             shop = null;
             if (name.StartsWith("LOJA:"))
             {
@@ -153,6 +154,7 @@ namespace Zaron
             Sound.Play("pagina", 0.6f);
             mode = index;
             page = 0;
+            openBeast = -1;
             Refresh();
         }
 
@@ -163,7 +165,7 @@ namespace Zaron
             else if (tab == "BAÚ") labels = new[] { "GUARDAR", "RETIRAR" };
             else if (tab == "MOCHILA") labels = new[] { "EQUIPAMENTO", "OBJETOS MÍSTICOS" };
             else if (tab == "CÓDICE") labels = Pages;
-            else if (tab == "HERÓI") labels = new[] { "HERÓI", "PODERES", Talent.PathOf(player.Hero.Id, 0), Talent.PathOf(player.Hero.Id, 1), Talent.PathOf(player.Hero.Id, 2) };
+            else if (tab == "HERÓI") labels = new[] { "HERÓI", "PODERES", "FERAS", Talent.PathOf(player.Hero.Id, 0), Talent.PathOf(player.Hero.Id, 1), Talent.PathOf(player.Hero.Id, 2) };
             float step = Mathf.Min(240f, 1242f / Mathf.Max(1, labels.Length));
             for (int i = 0; i < modes.Length; i++)
             {
@@ -364,6 +366,9 @@ namespace Zaron
                     break;
                 default:
                     Add("A Contagem de Zaron", "O desafio sem fim. Os obeliscos ficam na parte oeste das cidades e acordam depois de Karduun. Sua maior contagem: " + game.TrialBest + ".", null, null);
+                    Add("O Refúgio     conforto " + game.Home.Comfort, "Sua clareira. Tecla H ou o botão CASA levam até lá. Um cômodo precisa de piso, paredes, porta, luz, mesa e cama; então alguém vem morar e junta presentes. Cada tipo de móvel dá 1% de vida.\nMadeira e pedra vêm das árvores e rochas de lá e de cada horda vencida.", null, null);
+                    Add("O Submundo", Region.Underworld.Text + "\nAs fendas se abrem depois das hordas e sempre depois de um chefe. Sua camada mais funda: " + game.DeepestLayer + ".", null, null);
+                    Add("Eventos do céu", "Lua de Sangue: mais inimigos e itens melhores. Chuva de Estrelas: caem estilhaços. Maré das Trevas: o Submundo invade. Eclipse: os Carniceiros sobem e a sorte dobra.\nPodem começar em qualquer horda, a partir da segunda.", null, null);
                     foreach (Region region in Region.All)
                     {
                         List<string> roads = new List<string>();
@@ -408,7 +413,7 @@ namespace Zaron
         static string HomeOf(EnemyKind kind)
         {
             foreach (Region region in Region.All) if (region.Small == kind || region.Large == kind || region.Boss == kind) return region.Name;
-            return "lugar desconhecido";
+            return Region.Underworld.Name;
         }
 
         string Compare(Item item)
@@ -516,7 +521,7 @@ namespace Zaron
         }
 
         /// <summary>Forja e rituais só funcionam nas cidades. Alquimia funciona em qualquer lugar.</summary>
-        bool InPlace { get { return tab == "ALQUIMIA" || game.Region.City; } }
+        bool InPlace { get { return tab == "ALQUIMIA" || game.Region.City || game.AtHome && game.Home.Built(tab == "FORJA" ? HomeKind.Forge : HomeKind.Altar); } }
 
         void ShowForge()
         {
@@ -535,7 +540,7 @@ namespace Zaron
                 if (player.CanPay(price) && InPlace) again = delegate { player.Reroll(item); };
                 Add("Sortear atributos: " + item.Name, (item.Affixes.Count > 0 ? item.AffixText : "Ainda sem atributos.") + "\nTroca todos por outros, melhores ou piores. Custa " + price, "SORTEAR", again, Item.ColorOf(item.Rarity));
             }
-            if (!InPlace) note.text = "A forja só funciona nas cidades. Viaje pelo MAPA até Valdréa, Nevhara ou Azhkar.";
+            if (!InPlace) note.text = "A forja só funciona nas cidades e na sua casa. Viaje pelo MAPA até Valdréa, Nevhara ou Azhkar.";
             else note.text = "Troféus caem dos chefes. Materiais caem dos monstros e são vendidos no mercado.";
         }
 
@@ -558,7 +563,7 @@ namespace Zaron
             else Offer("Ritual do Segundo Fôlego", "Um golpe fatal deixa você vivo e cura 40%, a cada 2 minutos.", PlayerStats.BreathPrice, "REALIZAR", player.RiteOfBreath);
             if (player.TearRite) Add("Ritual das Lágrimas", "Feito. +15% de vida e +10% de dano para sempre.", null, null);
             else Offer("Ritual das Lágrimas", "Beba o choro de um dragão: +15% de vida e +10% de dano para sempre.", PlayerStats.TearPrice, "REALIZAR", player.RiteOfTears);
-            note.text = InPlace ? "Os menires escutam. Cada ritual cobra mais que o anterior." : "Os rituais só funcionam no círculo de pedras das cidades.";
+            note.text = InPlace ? "Os menires escutam. Cada ritual cobra mais que o anterior." : "Os rituais só funcionam no círculo das cidades ou no altar da sua casa.";
         }
 
         /// <summary>Um caminho por página: três degraus e o botão de esquecer tudo.</summary>
@@ -603,7 +608,8 @@ namespace Zaron
             if (mode > 0)
             {
                 if (mode == 1) ShowPowers();
-                else ShowTalents(mode - 2);
+                else if (mode == 2) ShowBeasts();
+                else ShowTalents(mode - 3);
                 return;
             }
             if (player.FreePoints > 0) note.text = "Você tem " + player.FreePoints + (player.FreePoints == 1 ? " ponto" : " pontos") + " de talento para gastar nos caminhos acima.";
@@ -626,6 +632,52 @@ namespace Zaron
             }
             Add("Trocar de personagem", "Volta à tela inicial. O progresso fica salvo, e cada classe tem o seu.", "TROCAR", game.ChooseAgain);
             if (Desktop.Here) Add("Sair do jogo", "Salva e fecha.", "SAIR", delegate { game.SaveNow(); Desktop.Quit(); });
+        }
+
+        /// <summary>Fera aberta na ficha detalhada, ou -1 para a lista.</summary>
+        int openBeast = -1;
+
+        void ShowBeasts()
+        {
+            if (openBeast >= 0)
+            {
+                ShowForms(PetKind.All[openBeast]);
+                return;
+            }
+            int found = 0;
+            foreach (PetKind entry in PetKind.All)
+            {
+                PetKind kind = entry;
+                int index = kind.Index, form = PetKind.FormOf(player.Bonds[index]);
+                bool owned = player.Pets[index];
+                string home = Region.Of(kind.Home).Name;
+                if (owned) found++;
+                string state = !owned ? "não conquistada" : player.Bonds[index] >= PetKind.MaxBond ? "laço máximo" : "laço " + player.Bonds[index] + " (" + player.PetKills[index] + " de " + PetKind.BondGoal(player.Bonds[index]) + " vitórias)";
+                string body = owned ? "Forma " + (form + 1) + " de 4. " + kind.GiftOf(form) + "\nPara você: " + kind.BoonText(form) + "."
+                    : "Vive em: " + home + ". Para confiar em você, pede: " + kind.Offer + ".\nPara você: " + kind.BoonText(0) + ". Na última forma: " + kind.BoonText(3) + ".";
+                Add((owned ? kind.TitleOf(player.Bonds[index]) : kind.Name) + "     " + state, body, "VER FORMAS", delegate { openBeast = index; page = 0; }, owned ? Ui.Gold : Ui.Dim);
+                entries[entries.Count - 1].Icon = Icons.Beast(index, owned ? form : 0);
+            }
+            note.text = "Feras conquistadas: " + found + " de " + PetKind.Count + ". A vantagem vale enquanto a fera está em campo. Tecla T invoca e dispensa.";
+        }
+
+        /// <summary>As quatro formas de uma fera, com corpo, dom, vantagem, vida e dano.</summary>
+        void ShowForms(PetKind kind)
+        {
+            int index = kind.Index, now = PetKind.FormOf(player.Bonds[index]);
+            bool owned = player.Pets[index], out_ = Pet.Active != null && Pet.Active.Kind == kind;
+            for (int form = 0; form < 4; form++)
+            {
+                int bond = owned && form == now ? player.Bonds[index] : form * 2;
+                string when = owned && form == now ? "forma atual" : owned && form < now ? "já passou" : form == 0 ? "ao conquistar" : "no laço " + form * 2;
+                string button = form == 0 ? "VOLTAR" : form == 1 && owned ? out_ ? "EM CAMPO" : "INVOCAR" : null;
+                Action act = null;
+                if (form == 0) act = delegate { openBeast = -1; page = 0; };
+                else if (form == 1 && owned && !out_) act = delegate { game.ChoosePet(index); };
+                Add(kind.Forms[form] + "     " + when, kind.LookOf(form) + " " + kind.GiftOf(form) + "\nPara você: " + kind.BoonText(form) + ".     Vida " + player.PetLife(kind, bond) + "     Dano " + Mathf.RoundToInt(player.Damage * player.PetForce(kind, bond)), button, act, owned && form <= now ? Ui.Gold : Ui.Dim);
+                entries[entries.Count - 1].Icon = Icons.Beast(index, form);
+            }
+            note.text = owned ? kind.Text + " O laço cresce com cada vitória ao lado dela." : "Vive em: " + Region.Of(kind.Home).Name + ". Canse a fera até ela se render e ofereça: " + kind.Offer + ".";
         }
 
         void ShowPowers()

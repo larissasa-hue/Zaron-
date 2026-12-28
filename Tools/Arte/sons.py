@@ -143,4 +143,16 @@ def music():
         for _ in range(40): y = np.sin(2 * np.pi * 4300 * T(.05)) * np.hanning(len(T(.05))) * .05; a = r.integers(0, n); x[a:a + len(y)] += y
         return x
     save('amb_brejo', st(frogs), .5, 2); save('amb_fogo', st(lambda: lp(r.standard_normal(n + SR * 2), 160) * (.5 + slow(30)) + (r.random(n + SR * 2) > .9997) * r.standard_normal(n + SR * 2) * 1.2), .5, 2)
-combat(); voices(); objects(); music()
+def beasts():
+    # Uivo: sobe, segura e cai, com um segundo lobo longe.
+    def howl(f, L): t = T(L); u = t / L; c = np.interp(u, [0, .18, .62, 1], [f * .62, f, f * .97, f * .70]) * (1 + .010 * np.sin(2 * np.pi * 5.2 * t)); return (np.sin(2 * np.pi * np.cumsum(c) / SR) + .42 * np.sin(4 * np.pi * np.cumsum(c) / SR) + .16 * np.sin(6 * np.pi * np.cumsum(c) / SR) + .10 * bp(noise(L), 500, 1500)) * np.interp(u, [0, .12, .7, 1], [0, 1, .8, 0])
+    save('uivo', room(mix((0, howl(520, 2.2)), (.5, .25 * howl(640, 2.0))), 2.2, .7), .7)
+    save('rosnado', room(np.tanh(voice(1.1, 78, 62, ((280, 1), (760, .7), (1500, .35)), 1, .8, 23, .10, 2.4, .5) * 2.4), .5, .25, 2600), .75)
+    n = 20 * SR; t = np.arange(n + 2 * SR) / SR; low = sum(g * np.sin(2 * np.pi * f * t * (1 + .0006 * np.sin(2 * np.pi * .07 * t + i))) for i, (f, g) in enumerate(((36.7, 1), (55, .7), (73.4, .5), (77.8, .35), (110, .2))))
+    choir = sum(np.sin(2 * np.pi * f * t + 2.5 * np.sin(2 * np.pi * (4.1 + .3 * i) * t) * .02 * f / 100) * np.clip(np.sin(2 * np.pi * t / 20 * (1 + i % 2) + i * 1.7), 0, 1) ** 2 for i, f in enumerate((146.8, 155.6, 220, 233.1, 293.7))); breath = lp(r.standard_normal(len(t)), 420) * (np.sin(2 * np.pi * t / 5) * .5 + .5) ** 3
+    beat = np.zeros(len(t)); b = boom(1.4, 40)
+    for k in range(10): beat[int(k * 2 * SR):int(k * 2 * SR) + len(b)] += b[:len(beat) - int(k * 2 * SR)] * (1 if k % 5 == 0 else .35)
+    x = low * .5 + room(choir, 2.0, .8)[:len(t)] * .28 + breath * .7 + beat * .55; k = 2 * SR; y = x[k:].copy(); u = np.linspace(0, 1, k); y[-k:] = y[-k:] * np.sqrt(1 - u) + x[:k] * np.sqrt(u); save('musica_trevas', np.stack([y, np.roll(y, 700)], 1), .8, 3)
+    save('mordida', mix((0, voice(.22, 170, 110, AH, 1, .8, 20, .01, 12) * .7), (.07, bp(noise(.05), 900, 4200) * env(int(.05 * SR), .001, 80) * 1.4), (.075, lp(noise(.12), 500) * env(int(.12 * SR), .001, 34) * 1.6)), .7)
+    save('fera_feliz', room(mix((0, voice(.26, 420, 640, OO, .3, .4, 6, .02, 9)), (.30, voice(.34, 470, 380, OO, .3, .4, 6, .03, 7)), (.1, .35 * voice(.8, 58, 52, BIG, 1, .4, 22, .1, 2))), .5, .3), .6)
+combat(); voices(); objects(); music(); beasts()

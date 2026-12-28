@@ -106,6 +106,7 @@ def build(p, scene):
     V = V.astype(np.float32); e = p.h * .6
     N = np.stack([evalf(p.f, V + A(*(e * (i == k) for k in range(3)))) - evalf(p.f, V - A(*(e * (i == k) for k in range(3)))) for i in range(3)], -1)
     N /= np.maximum(ln(N), 1e-6)[:, None]
+    N[ln(N) < .5] = A(0, 1, 0)      # normal nula vira NaN na luz
     fn = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])
     F = F[ln(fn) > 1e-12]; fn = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])
     if (fn * N[F].mean(1)).sum() < 0: F = F[:, ::-1]; fn = -fn

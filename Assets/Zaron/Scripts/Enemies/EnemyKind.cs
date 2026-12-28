@@ -24,6 +24,7 @@ namespace Zaron
         /// <summary>Golpe em área, com círculo vermelho no chão. Zero = golpe comum.</summary>
         public float SlamRadius;
         public bool Boss;
+        public bool Winged;
         public Color Tint = Color.white;
         /// <summary>Golpe especial e troféu, só para chefes.</summary>
         public BossPower Power;
@@ -35,6 +36,8 @@ namespace Zaron
         public float Luck = 1f;
         /// <summary>Família de sons: oco, bruto, chefe ou dragao.</summary>
         public string Voice = "oco";
+        /// <summary>Número da fera em PetKind, ou -1. Feras não morrem: rendem-se.</summary>
+        public int Beast = -1;
         /// <summary>Corpo mais largo que o normal, para criaturas de quatro patas.</summary>
         public float Girth = 1f;
         /// <summary>Texto do Códice.</summary>
@@ -184,13 +187,44 @@ namespace Zaron
             Text = "O mais velho dos dragões. Viu os deuses caírem e chora por eles. O fogo dele corre em linha reta: saia para o lado."
         };
 
+        // ----- Submundo
+        public static readonly EnemyKind Shade = new EnemyKind
+        {
+            Name = "Sombra", Health = 52, Damage = 15, Xp = 22, Speed = 4.3f, Scale = 1.05f,
+            Model = "Sombra", Style = RigStyle.Hollow, ItemChance = 0.22f, Luck = 2f, Voice = "sombra",
+            Text = "O que sobra de quem foi esquecido duas vezes. Não pisa no chão."
+        };
+
+        public static readonly EnemyKind Gnawer = new EnemyKind
+        {
+            Name = "Roedor de Almas", Health = 60, Damage = 17, Xp = 26, Speed = 5.8f, Scale = 1.15f, Girth = 1.3f,
+            Model = "FeraCao", Style = RigStyle.Dragon, Tint = new Color(0.42f, 0.28f, 0.34f), AttackRange = 1.9f, Windup = 0.4f, ItemChance = 0.22f, Luck = 2f, Voice = "fera",
+            Text = "Um cão que ninguém enterrou. Caça em bando e chega antes dos outros."
+        };
+
+        public static readonly EnemyKind Demon = new EnemyKind
+        {
+            Name = "Carniceiro Chifrudo", Health = 240, Damage = 36, Xp = 85, Speed = 3.0f, Scale = 1.42f,
+            Model = "Demonio", Style = RigStyle.Brute, AttackRange = 2.5f, Windup = 0.85f, Recover = 1.1f, SlamRadius = 3.2f, ItemChance = 0.75f, Luck = 2.8f, Voice = "bruto",
+            Text = "Usa na cintura quem veio antes de você. Há espaço para mais um."
+        };
+
+        /// <summary>Guardião de cada camada. Usa a barra de chefe, mas não dá troféu nem abre caminho.</summary>
+        public static readonly EnemyKind Archon = new EnemyKind
+        {
+            Name = "MORGAAL, ARCONTE DA NOITE", Health = 1050, Damage = 44, Xp = 260, Speed = 3.0f, Scale = 1.95f, Winged = true,
+            Model = "Demonio", Style = RigStyle.Brute, Tint = new Color(0.62f, 0.48f, 0.85f), AttackRange = 3.6f, Windup = 1.0f, Recover = 1.0f, SlamRadius = 4.8f, Boss = true,
+            ItemChance = 1f, Luck = 5f, Power = BossPower.Eruption, Index = 0, Trophy = "", DeathText = "A CAMADA É SUA", Voice = "chefe",
+            Text = "Guarda a escada. Cada vez que cai, sobe outro igual da camada de baixo."
+        };
+
         public static readonly EnemyKind[] Bosses = { Vharok, Ysmera, Karduun, Bramorn, Nehrez, Vhalgaroth };
 
         /// <summary>Todos, na ordem em que aparecem no Códice.</summary>
         public static readonly EnemyKind[] All =
         {
             Hollow, Penitent, Vharok, Rootling, Barkhide, Bramorn, Drowned, Mirebound, Ysmera,
-            Sandworn, Tombguard, Nehrez, Charred, Smelter, Karduun, Ashsworn, Brood, Vhalgaroth
+            Sandworn, Tombguard, Nehrez, Charred, Smelter, Karduun, Ashsworn, Brood, Vhalgaroth, Shade, Gnawer, Demon, Archon
         };
     }
 }

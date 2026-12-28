@@ -13,7 +13,7 @@ namespace Zaron
     [RequireComponent(typeof(CharacterController), typeof(Health))]
     public class EnemyAI : MonoBehaviour
     {
-        enum State { Rise, Chase, Windup, Recover, Stagger, Special, Dead }
+        enum State { Rise, Chase, Windup, Recover, Stagger, Special, Dead, Yield }
 
         const float SpecialTime = 1.1f;
 
@@ -68,11 +68,15 @@ namespace Zaron
         public event Action<EnemyAI> Struck;
         public event Action<EnemyAI, int, bool> Hit;
         public event Action<EnemyAI> Killed;
+        /// <summary>A fera cansou e deitou.</summary>
+        public event Action<EnemyAI> Yielded;
+        public bool Tamed { get { return state == State.Yield; } }
         public event Action Slammed;
 
         CharacterController body;
         Health health;
-        Health target;
+        Health hero; // o jogador
+        Health target; // em quem ele está de olho agora: o jogador ou a fera dele
         Transform bar;
         Transform barFill;
         Transform warning;
@@ -95,7 +99,7 @@ namespace Zaron
         {
             Kind = kind;
             damage = power;
-            target = player;
+            hero = target = player;
             rig = visual;
             rig.Tint(kind.Tint);
             figure = visual.transform;
@@ -142,7 +146,15 @@ namespace Zaron
 
         void Update()
         {
-            if (target == null) return;
+            if (hero == null) return;
+            if (state == State.Yield)
+            {
+                rig.Speed = 0f;
+                rig.Play(Clip.Dead);
+                figure.localPosition = Vector3.down * 0.16f;
+                return;
+            }
+            if (state == State.Chase || target == null) Choose();
             // Congelado: os pequenos param, os grandes ficam lentos.
             float pace = 1f;
             if (chilled && state != State.Dead)
@@ -228,6 +240,16 @@ namespace Zaron
             body.Move((velocity * pace + push + Vector3.down * 5f) * Time.deltaTime);
         }
 
+        /// <summary>Escolhe entre o jogador e a fera dele. O urso rugindo chama todos para si.</summary>
+        void Choose()
+        {
+            target = hero;
+            Pet pet = Pet.Active;
+            if (pet == null || pet.IsDown || Kind.Beast >= 0) return;
+            float toPet = (pet.transform.position - transform.position).magnitude, toHero = (hero.transform.position - transform.position).magnitude;
+            if (hero.IsDead || pet.Taunting && toPet < 10f || !Kind.Boss && toPet < toHero * 0.7f) target = pet.Health;
+        }
+
         void LateUpdate()
         {
             Camera view = Camera.main;
@@ -262,7 +284,7 @@ namespace Zaron
         void StartWindup()
         {
             Enter(State.Windup);
-            Sound.PlayAt((Kind.Voice == "chefe" ? "bruto" : Kind.Voice) + "_ataque", transform.position, 0.6f);
+            Sound.PlayAt(Kind.Voice == "fera" ? "mordida" : Kind.Voice == "sombra" ? "fantasma" : (Kind.Voice == "chefe" ? "bruto" : Kind.Voice) + "_ataque", transform.position, 0.6f);
             Barks.Enemy(this, Kind.Boss ? 0.35f : 0.12f);
             rig.Flash(WindupColor, true);
             if (warning != null) warning.gameObject.SetActive(true);
@@ -275,10 +297,13 @@ namespace Zaron
                 ? distance <= Kind.SlamRadius
                 : distance <= Kind.AttackRange + 0.4f && Vector3.Angle(transform.forward, toPlayer) < 70f;
             Enter(State.Recover);
-            if (reached && target.TakeDamage(damage))
+            // O golpe em área também pega quem não era o alvo.
+            if (slam && target != hero && Flat(hero.transform.position) <= Kind.SlamRadius) hero.TakeDamage(damage);
+            else if (slam && target == hero && Pet.Active != null && Flat(Pet.Active.transform.position) <= Kind.SlamRadius) Pet.Active.Health.TakeDamage(damage);
+            if (reached && target != null && target.TakeDamage(damage))
             {
                 if (Elite == EliteTrait.Vampire) health.Heal(Mathf.CeilToInt(health.Max * 0.12f));
-                if (Struck != null) Struck(this);
+                if (Struck != null && target == hero) Struck(this);
             }
             if (!slam) return;
             Sound.PlayAt("impacto", transform.position, 0.8f);
@@ -286,8 +311,30 @@ namespace Zaron
             if (Slammed != null) Slammed();
         }
 
+        float Flat(Vector3 point)
+        {
+            Vector3 offset = point - transform.position;
+            offset.y = 0f;
+            return offset.magnitude;
+        }
+
+        /// <summary>A fera deita e espera. Não conta mais como inimiga.</summary>
+        void Yield()
+        {
+            Enter(State.Yield);
+            alive.Remove(this);
+            body.enabled = false;
+            push = Vector3.zero;
+            if (bar != null) bar.gameObject.SetActive(false);
+            Sound.PlayAt("fera_feliz", transform.position, 0.8f);
+            if (Yielded != null) Yielded(this);
+        }
+
         public void TakeHit(int amount, bool critical, Vector3 direction, Element element)
         {
+            if (state == State.Yield) return;
+            // Fera não morre: o golpe mais forte só a deixa por um fio.
+            if (Kind.Beast >= 0) amount = Mathf.Min(amount, health.Current - 1);
             if (Elite == EliteTrait.Armored) amount = Mathf.Max(1, Mathf.RoundToInt(amount * 0.6f));
             blow = direction;
             // Despedaça com crítico, com muito dano sobrando ou congelado.
@@ -310,6 +357,11 @@ namespace Zaron
                 barFill.localPosition = new Vector3((fraction - 1f) * 0.5f, 0f, -1f);
             }
             if (health.IsDead) return;
+            if (Kind.Beast >= 0 && health.Fraction <= 0.25f)
+            {
+                Yield();
+                return;
+            }
 
             // Grandes não recuam. Golpe já anunciado não é interrompido: é preciso esquivar.
             if (Kind.SlamRadius > 0f || state == State.Windup || state == State.Rise) return;
@@ -348,7 +400,7 @@ namespace Zaron
         {
             alive.Remove(this);
             body.enabled = false;
-            Sound.PlayAt(Kind.Voice == "chefe" ? "chefe" : Kind.Voice == "dragao" ? "dragao_choro" : Kind.Voice + "_morte", transform.position, Kind.Boss ? 1f : 0.6f);
+            Sound.PlayAt(Kind.Voice == "chefe" ? "chefe" : Kind.Voice == "dragao" ? "dragao_choro" : Kind.Voice == "sombra" ? "fantasma" : Kind.Voice == "fera" ? "fera_feliz" : Kind.Voice + "_morte", transform.position, Kind.Boss ? 1f : 0.6f);
             Enter(State.Dead);
             push = blow * (heavyBlow ? 9f : 5f) / Kind.Scale;
             // Só os pequenos se despedaçam: o corpo some e os pedaços voam.
@@ -371,7 +423,7 @@ namespace Zaron
         {
             if (Kind.Voice == "oco") Sound.PlayAnyAt("oco", 3, transform.position, volume);
             else if (Kind.Voice == "bruto") Sound.PlayAnyAt("bruto", 2, transform.position, volume);
-            else Sound.PlayAt(Kind.Voice, transform.position, volume);
+            else Sound.PlayAt(Kind.Voice == "fera" ? "rosnado" : Kind.Voice == "sombra" ? "fantasma" : Kind.Voice, transform.position, volume);
         }
 
         void Enter(State next)

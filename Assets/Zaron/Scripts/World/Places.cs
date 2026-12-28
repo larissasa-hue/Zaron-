@@ -33,6 +33,8 @@ namespace Zaron
                 case RegionId.Nest: Nest(Root); break;
                 case RegionId.Swamp: Swamp(Root); break;
                 case RegionId.Volcano: Volcano(Root); break;
+                case RegionId.Underworld: Underworld(Root); break;
+                case RegionId.Refuge: Refuge(Root, open); break;
                 default: Cathedral(Root); break;
             }
             Roads(Root, region, open);
@@ -44,6 +46,7 @@ namespace Zaron
             moon.color = region.Sky;
             moon.intensity = region.SkyStrength;
             moon.shadows = LightShadows.Soft;
+            Moon = moon;
 
             // Luz do ambiente em três alturas: céu frio, horizonte neutro e chão devolvendo cor quente.
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
@@ -62,11 +65,13 @@ namespace Zaron
             QualitySettings.antiAliasing = 2;
             Desktop.Apply(); // no computador, vale a qualidade escolhida
             Effects.MistColor = region.Mist;
-            Effects.Embers = region.Id == RegionId.Volcano || region.Id == RegionId.Nest;
+            Effects.Embers = region.Id == RegionId.Volcano || region.Id == RegionId.Nest || region.Id == RegionId.Underworld;
             Effects.Snow = region.Id == RegionId.Nevhara;
         }
 
         static RegionId place;
+        /// <summary>A lua do lugar. Os eventos mudam a cor dela.</summary>
+        public static Light Moon { get; private set; }
         static bool Snow { get { return place == RegionId.Nevhara; } }
 
         /// <summary>O dragão poupado espera nas cidades. O jogo liga quando a escolha é feita.</summary>
@@ -517,6 +522,47 @@ namespace Zaron
             for (int i = 0; i < 9; i++) Models.Create("Ossos", world, new Vector3(dice.Next(-20, 20), 0f, dice.Next(-20, 20)), dice.Next(360), 1.2f);
             Scatter(world, dice, new[] { "ColunasBaixas", "Rochedo", "Colunas" }, 8, new Vector3(1.8f, 2.5f, 1.8f));
             LavaPools(world, dice, new[] { new Vector3(-18f, 0f, -17f), new Vector3(19f, 0f, 18f), new Vector3(-18f, 0f, 18f) });
+        }
+
+        /// <summary>Refúgio: clareira no bosque, com o portal na entrada. A casa e as árvores de corte são de HomeScene.</summary>
+        static void Refuge(Transform world, System.Action<string> open)
+        {
+            System.Random dice = new System.Random(77);
+            Models.Create("ChaoBosque", world, Vector3.zero);
+            Limits(world, FieldSize);
+            Border(world, dice, new[] { "Pinheiro", "Pinheiro", "Arvore1", "Pinheiro" }, new[] { "Rochedo", "Cogumelos", "Rochedo" });
+            Vector3 portal = new Vector3(-3.5f, 0f, -20.5f);
+            Prop(world, "Portal", portal, 160f, new Vector3(4f, 4f, 0.8f)).transform.localScale = Vector3.one * 0.8f;
+            Lamp(world, portal + new Vector3(0.6f, 2f, 1.4f), new Color(0.35f, 0.6f, 1f), 8f, 1.7f);
+            Interactable.Place(world, portal + new Vector3(0.6f, 0f, 1.6f), 2.2f, "Usar o portal", delegate { open("MAPA"); });
+            Vector3[] posts = { new Vector3(2.4f, 0f, -17.5f), new Vector3(-16.5f, 0f, -16f), new Vector3(-16f, 0f, 14.5f), new Vector3(16f, 0f, 15f), new Vector3(16.5f, 0f, -14.5f) };
+            for (int i = 0; i < posts.Length; i++)
+            {
+                Models.Create("Poste", world, posts[i], 160f + i * 40f);
+                Lamp(world, posts[i] + Vector3.up * 2.4f, new Color(1f, 0.68f, 0.36f), 10f, 1.7f);
+            }
+            Prop(world, "Poco", new Vector3(17.5f, 0f, -18.5f), 20f, new Vector3(2.2f, 1.2f, 2.2f));
+            for (int i = 0; i < 7; i++) Models.Create("Cogumelos", world, new Vector3(dice.Next(-22, 22), 0f, i % 2 == 0 ? 21f : -22f), dice.Next(360), 0.8f);
+        }
+
+        /// <summary>Submundo: rocha negra, cristais acesos, espinhos e ossadas. Muda a cada descida.</summary>
+        static void Underworld(Transform world)
+        {
+            System.Random dice = new System.Random(Random.Range(0, 9999));
+            Models.Create("ChaoBasalto", world, Vector3.zero);
+            Limits(world, FieldSize);
+            Border(world, dice, new[] { "Espinhos", "Colunas", "Espinhos" }, new[] { "ColunasBaixas", "Rochedo" });
+            Vector3[] crystals = { new Vector3(-11f, 0f, 9f), new Vector3(10f, 0f, 11f), new Vector3(13f, 0f, -8f), new Vector3(-13f, 0f, -11f), new Vector3(1f, 0f, 18f), new Vector3(-19f, 0f, 2f) };
+            for (int i = 0; i < crystals.Length; i++)
+            {
+                Prop(world, "Cristais", crystals[i], dice.Next(360), new Vector3(1.6f, 1.8f, 1.6f)).transform.localScale = Vector3.one * (0.8f + dice.Next(0, 6) * 0.1f);
+                Lamp(world, crystals[i] + new Vector3(0.3f, 1.6f, -0.9f), i % 2 == 0 ? new Color(0.62f, 0.25f, 1f) : new Color(1f, 0.22f, 0.45f), 9f, 2.2f);
+            }
+            Models.Create("Costelas", world, new Vector3(-6f, 0f, -14f), 60f, 1.7f);
+            Models.Create("Costelas", world, new Vector3(16f, 0f, 3f), 140f, 1.4f);
+            for (int i = 0; i < 12; i++) Models.Create("Ossos", world, new Vector3(dice.Next(-20, 20), 0f, dice.Next(-20, 20)), dice.Next(360), 1.3f);
+            Scatter(world, dice, new[] { "Espinhos", "ColunasBaixas", "Espinhos", "Cristais" }, 7, new Vector3(1.8f, 2.5f, 1.8f));
+            LavaPools(world, dice, new[] { new Vector3(18f, 0f, 18f), new Vector3(-18f, 0f, 17f) });
         }
 
         /// <summary>Castelo, estandartes e os nobres das três casas de Azhkar.</summary>

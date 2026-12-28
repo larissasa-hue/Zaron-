@@ -455,7 +455,7 @@ namespace Zaron
                 return;
             }
             slot = index;
-            ready[index] = Time.time + ability.Cooldown;
+            ready[index] = Time.time + ability.Cooldown * (stats.Has(LegendPower.NightCrown) ? 0.65f : 1f) * (1f - 0.01f * stats.Boon(PetGift.Foxfire));
             Barks.Hero(stats, HeroMoment.Skill, 0.35f);
             switch (ability.Kind)
             {
@@ -690,6 +690,14 @@ namespace Zaron
             echo = false;
         }
 
+        /// <summary>Mordida ou sopro da fera. Usa o dano do herói, mas não dispara os poderes lendários dele.</summary>
+        public void PetStrike(EnemyAI enemy, float power, Element element, Vector3 direction)
+        {
+            bool critical = Random.value < 0.10f;
+            enemy.TakeHit(Mathf.Max(1, Mathf.RoundToInt(stats.Damage * power * Random.Range(0.85f, 1.15f) * (critical ? 2f : 1f))), critical, direction, element);
+            if (enemy.IsDead && Pet.Active != null) stats.PetKill(Pet.Active.Kind);
+        }
+
         /// <summary>Pele do Deus Forjado responde ao golpe, no máximo a cada 2 segundos.</summary>
         void OnHurt(int amount)
         {
@@ -717,6 +725,11 @@ namespace Zaron
         public void OnKill(EnemyAI fallen)
         {
             stats.OnKill();
+            if (stats.Has(LegendPower.SoulReap))
+            {
+                stats.Heal(0.04f);
+                stats.AddFury(6f);
+            }
             if (!stats.Has(LegendPower.ColdHeart) || Random.value > 0.25f) return;
             Vector3 place = fallen.transform.position;
             Effects.Burst(place + Vector3.up * 0.6f, Element.Ice, 4f);

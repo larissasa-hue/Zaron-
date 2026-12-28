@@ -1,0 +1,143 @@
+"""Peças da casa do Refúgio: pisos, paredes de 2 m, telhado em módulos de 1 m, móveis, toco, árvore de corte e rocha.
+Uso, na raiz do projeto: python3 Tools/Arte/casa.py Assets/Zaron/Resources/Zaron/Modelos [nomes]
+   ou: python3 Tools/Arte/casa.py Assets/Zaron/Resources/Zaron/Modelos retratos   (desenha Texturas/Casa.png, 6 x 3)"""
+import os, sys, numpy as np
+from PIL import Image
+here = os.path.dirname(os.path.abspath(__file__)); OUT_ = sys.argv[1]; pick = sys.argv[2:]; sys.argv = sys.argv[:2]
+m_ = {'__name__': 'modelos'}; src = open(here + '/modelos.py').read(); exec(compile(src[:src.index("LO, HI = ")], 'modelos', 'exec'), m_); m_['ONLY'] = []; globals().update({k: v for k, v in m_.items() if not k.startswith('__')})
+WOOD, DARK, STONE, IRON, WARM = (1, .80, .62), (.74, .55, .42), (1, 1, 1), (.62, .60, .62), (1, .50, .13)
+made = {}
+def piece(name, *parts): made[name] = parts
+def grain(f, a=.006): return lambda P: f(P) - a * noise(P * A(2.0, 9, 9), 3, 2)
+def grainz(f, a=.006): return lambda P: f(P) - a * noise(P * A(9, 9, 2.0), 3, 2)
+def grainy(f, a=.006): return lambda P: f(P) - a * noise(P * A(9, 2.0, 9), 3, 2)
+W = 2.6                                                    # altura da parede
+rnd = np.random.default_rng(3)
+# ---------- pisos
+piece('CasaPiso', Part('Madeira', grain(U(*[box((0, .035, -.875 + .25 * i), (.995 if i % 2 else .990, .034, .119), .010, rot(x=rnd.uniform(-.8, .8))) for i in range(8)], *[box((x, .03, -.875 + .25 * i), (.006, .02, .11), .002) for i in range(8) for x in ((-.3, .5)[i % 2],)]), .010), (-1.01, -.02, -1.01), (1.01, .1, 1.01), .017, 3200, tint=WOOD, paint=lambda V: .72 + .42 * np.abs(np.sin(np.floor((V[:, 2:3] + 1) * 4) * 2.7))), Part('Aco', U(*[ell((x, .068, -.875 + .25 * i), (.013, .008, .013)) for i in range(8) for x in (-.9, .9)]), (-1, .04, -1), (1, .09, 1), .008, 500, tint=IRON))
+def slabs(P):
+    q = P[:, [0, 2]] + .10 * np.stack([noise(P * A(1, 0, 1), 1.1, 2), noise(P * A(1, 0, 1) + 9, 1.1, 2)], -1); r = np.random.default_rng(8); c = np.array([(i + r.uniform(-.28, .28), j + r.uniform(-.28, .28)) for i in np.linspace(-.8, .8, 4) for j in np.linspace(-.8, .8, 4)]); d = np.sort(np.hypot(q[:, None, 0] - c[None, :, 0], q[:, None, 1] - c[None, :, 1]), 1)
+    return np.maximum(np.maximum((.05 - (d[:, 1] - d[:, 0])) * .5, P[:, 1] - .062 + .010 * noise(P, 3)), np.maximum(np.maximum(np.abs(P[:, 0]), np.abs(P[:, 2])) - .998, -P[:, 1] - .01)) * .8
+piece('CasaLaje', Part('Pedra', slabs, (-1.01, -.02, -1.01), (1.01, .09, 1.01), .017, 4200, tint=STONE, paint=lambda V: .70 + .5 * (noise(V * A(1, 0, 1), 1.3, 1)[:, None] + .5)), Part('Lama', box((0, .012, 0), (.998, .022, .998), .004), (-1.01, -.03, -1.01), (1.01, .06, 1.01), .05, 200, tint=(.5, .45, .42)))
+# ---------- paredes: toras deitadas, vigas, pedra
+def logs(gap=None, r=.118, n=11, seed=0):
+    g = np.random.default_rng(seed); parts = []
+    for i in range(n):
+        y = .11 + i * (W - .18) / (n - 1) * .985; k = r * g.uniform(.94, 1.06)
+        if gap and gap[2] < y < gap[3]: parts += [cap((-1.0, y, 0), (gap[0] - .02, y, 0), k), cap((gap[1] + .02, y, 0), (1.0, y, 0), k)] if gap[1] - gap[0] < 1.9 else []
+        else: parts.append(cap((-1.0, y, 0), (1.0, y, 0), k, k * .97))
+    f = U(*parts); return lambda P: np.maximum(f(P) - .012 * noise(P * A(1.2, 6, 6), 3, 3) - .004 * np.sin(np.arctan2(P[:, 2], np.mod(P[:, 1], .24) - .12) * 16 + 3 * noise(P, 2)), np.abs(P[:, 0]) - .999)
+wl, wh = (-1.01, -.02, -.2), (1.01, W + .08, .2)
+logtint = lambda V: .62 + .5 * np.abs(np.sin(np.floor((V[:, 1:2] - .0) / .238) * 1.9 + .6)) * (.8 + .4 * noise(V * A(1, 4, 4), 2)[:, None])
+moss = lambda V: np.where((V[:, 1:2] < .5) & (noise(V, 3)[:, None] > .10), 1, 0) * A(.62, .80, .45) + np.where((V[:, 1:2] < .5) & (noise(V, 3)[:, None] > .10), 0, 1) * A(1, 1, 1)
+piece('CasaParede', Part('Madeira', logs(), wl, wh, .021, 5200, tint=WOOD, paint=lambda V: logtint(V) * moss(V)))
+piece('CasaPilar', Part('Madeira', grainy(U(box((0, W / 2 + .02, 0), (.135, W / 2 + .05, .135), .03, rot(y=1)), box((0, W + .05, 0), (.17, .04, .17), .015)), .014), (-.2, -.03, -.2), (.2, W + .14, .2), .019, 1500, tint=DARK), Part('Aco', U(*[both(grow(box((0, W / 2, 0), (.137, W, .137), .03), .008), lambda P, y=y: np.abs(P[:, 1] - y) - .022) for y in (.35, 2.2)]), (-.2, .2, -.2), (.2, 2.4, .2), .012, 700, tint=IRON), Part('Pedra', rough(box((0, .07, 0), (.20, .10, .20), .03), .03, 5), (-.26, -.05, -.26), (.26, .22, .26), .022, 500, tint=STONE))
+def rubble(P, seed=5, gap=None):
+    r = np.random.default_rng(seed); q = np.stack([P[:, 0], P[:, 1] * 1.35], -1) + .05 * np.stack([noise(P, 2.2, 2), noise(P + 4, 2.2, 2)], -1); c = np.array([((i + (j % 2) * .5) * .40 - 1.2 + r.uniform(-.09, .09), j * .29 + r.uniform(-.07, .07)) for i in range(7) for j in range(14)]); D = np.hypot(q[:, None, 0] - c[None, :, 0], q[:, None, 1] - c[None, :, 1]); o = np.partition(D, 1, 1)[:, :2]; e = np.clip((o[:, 1] - o[:, 0]) / .10, 0, 1); bump = r.uniform(-.02, .03, len(c))[D.argmin(1)]
+    return np.maximum(np.maximum(np.abs(P[:, 2]) - .095 - .080 * e ** .5 - bump * e - .012 * noise(P, 5, 2), P[:, 1] - W + .12), np.maximum(np.abs(P[:, 0]) - .999, -P[:, 1] - .02)) * .7
+def stonetone(V, seed=5):
+    r = np.random.default_rng(seed); q = np.stack([V[:, 0], V[:, 1] * 1.35], -1) + .05 * np.stack([noise(V, 2.2, 2), noise(V + 4, 2.2, 2)], -1); c = np.array([((i + (j % 2) * .5) * .40 - 1.2 + r.uniform(-.09, .09), j * .29 + r.uniform(-.07, .07)) for i in range(7) for j in range(14)]); D = np.hypot(q[:, None, 0] - c[None, :, 0], q[:, None, 1] - c[None, :, 1]); o = np.partition(D, 1, 1)[:, :2]; e = np.clip((o[:, 1] - o[:, 0]) / .07, 0, 1)[:, None]
+    k = np.random.default_rng(1); return A(*[0.0] * 3) + k.uniform(.55, 1.0, (len(c), 1))[D.argmin(1)] * np.array(((.92, .95, 1.0), (1, .92, .82), (.85, .88, .90)))[D.argmin(1) % 3] * (.30 + .70 * e)
+piece('CasaPedra', Part('Pedra', rubble, wl, wh, .021, 8500, tint=STONE, paint=lambda V: stonetone(V) * moss(V)), Part('Madeira', grain(box((0, W - .05, 0), (.999, .085, .165), .02), .012), wl, wh, .020, 700, tint=DARK))
+frame = lambda x, y0, y1, t: U(*[box((s * x, (y0 + y1) / 2, 0), (.055, (y1 - y0) / 2 + .06, t), .012) for s in (-1, 1)], *[box((0, y, 0), (x + .10, .055, t), .012) for y in (y0, y1)])
+glass = both(box((0, 1.52, 0), (.44, .50, .012), .002), lambda P: .014 - np.minimum(np.abs(np.mod(P[:, 0] + P[:, 1] + 5, .22) - .11), np.abs(np.mod(P[:, 0] - P[:, 1] + 5, .22) - .11)) * .7); lead = both(box((0, 1.52, 0), (.45, .51, .016), .002), lambda P: np.minimum(np.abs(np.mod(P[:, 0] + P[:, 1] + 5, .22) - .11), np.abs(np.mod(P[:, 0] - P[:, 1] + 5, .22) - .11)) * .7 - .010)
+piece('CasaJanela', Part('Madeira', logs((-.48, .48, 1.0, 2.04), seed=2), wl, wh, .021, 4600, tint=WOOD, paint=lambda V: logtint(V) * moss(V)), Part('Madeira', grain(U(frame(.48, 1.0, 2.04, .155), box((0, .96, 0), (.66, .035, .22), .012)), .008), (-.75, .85, -.25), (.75, 2.2, .25), .017, 1500, tint=DARK), Part('Osso', glass, (-.46, 1.0, -.03), (.46, 2.04, .03), .012, 1200, tint=(1, .52, .16), glow=True, paint=lambda V: .50 + .45 * (noise(V, 3)[:, None] + .5)), Part('Aco', lead, (-.47, 1.0, -.03), (.47, 2.04, .03), .012, 1800, tint=IRON))
+R = rot(y=-72); hinge = A(-.50, 0, .04); leaf = lambda f: (lambda P: f((P - hinge) @ R + A(-.50, 0, 0)))
+planks = grainy(both(U(*[box((-.40 + .20 * i, 1.03, 0), (.096, 1.02, .032), .010) for i in range(5)]), half((0, 1, 0), 2.05)), .008); straps = U(*[box((-.06, y, 0), (.42, .036, .043), .008) for y in (.42, 1.62)], *[ell((-.42 + .14 * i, y, s * .046), (.017, .017, .012)) for i in range(6) for y in (.42, 1.62) for s in (-1, 1)], torus((.36, 1.04, .068), .058, .011, 2), torus((.36, 1.04, -.068), .058, .011, 2))
+piece('CasaPorta', Part('Madeira', logs((-.56, .56, -.1, 2.14), seed=4), wl, wh, .021, 3400, tint=WOOD, paint=lambda V: logtint(V) * moss(V)), Part('Madeira', grain(U(*[box((s * .56, 1.07, 0), (.075, 1.10, .16), .014) for s in (-1, 1)], box((0, 2.18, 0), (.72, .085, .175), .016), box((0, .02, 0), (.55, .03, .16), .01)), .010), (-.8, -.02, -.25), (.8, 2.35, .25), .019, 1700, tint=DARK), Part('Madeira', leaf(planks), (-.75, -.02, -.1), (.35, 2.12, 1.1), .014, 2600, tint=(.95, .66, .46)), Part('Aco', leaf(straps), (-.75, .2, -.1), (.35, 1.9, 1.1), .010, 2200, tint=IRON))
+# ---------- telhado: módulos de 1 x 1 m, meia altura .60, telhas de ardósia sobrepostas. A altura cresce para +Z.
+UP = .60
+def roof(h):
+    """h(P) -> altura do plano em 0..1; as telhas são degraus ao longo da subida."""
+    def f(P):
+        u, along = h(P); row = np.floor(u * 4); t = u * 4 - row; shift = (row % 2) * .5; q = (along + 5) * 4 + shift; col = np.floor(q); s = np.abs(q - col - .5); jit = np.mod(np.sin(col * 12.9 + row * 78.2) * 43758.5, 1)
+        top = u * UP + .040 + .044 * (1 - t) + .014 * jit - .05 * np.clip(s - .43, 0, 1) / .07 - .012 * np.clip(.16 - t, 0, 1) * 6 * (jit > .6) + .008 * noise(P, 5, 2)
+        return np.maximum(np.maximum(P[:, 1] - top, u * UP - .05 - P[:, 1]) * .72, np.maximum(np.abs(P[:, 0]), np.abs(P[:, 2])) - .503)
+    return f
+straight = lambda P: (np.clip(P[:, 2] + .5, -.1, 1.1), P[:, 0])
+def hip(P): x, z = P[:, 0] + .5, P[:, 2] + .5; return np.clip(np.minimum(x, z), -.1, 1.1), np.where(x < z, P[:, 2], P[:, 0])
+def vale(P): x, z = P[:, 0] + .5, P[:, 2] + .5; return np.clip(np.maximum(x, z), -.1, 1.1), np.where(x > z, P[:, 2], P[:, 0])
+slate = lambda V: .50 + .85 * np.mod(np.sin(np.floor((V[:, 0:1] + 5) * 4) * 12.9 + np.floor((V[:, 1:2] - .05) / .15) * 78.2) * 43758.5, 1); st = (.74, .76, .86); a, b = (-.51, -.1, -.51), (.51, .78, .51)
+piece('CasaTelha', Part('Pedra', roof(straight), a, b, .0145, 3400, tint=st, paint=slate))
+piece('CasaTelhaCanto', Part('Pedra', roof(hip), a, b, .0145, 3200, tint=st, paint=slate), Part('Pedra', rough(cap((-.5, .055, -.5), (.5, UP + .055, .5), .062), .015, 6), a, b, .016, 600, tint=(.40, .40, .45)))
+piece('CasaTelhaVale', Part('Pedra', roof(vale), a, b, .0145, 3200, tint=st, paint=slate))
+eave = lambda f: (lambda P: np.maximum(f(P + A(0, -.6 * .55 + .0, .0) + A(0, .33 - .0, 0)), 0) * 0 + f(P))
+def beiral(P): u = P[:, 2] + .5; return u - .55, P[:, 0]            # z de -.5 a +.05 sobe até 0
+def beiralf(h, hi_):
+    def f(P):
+        u, along = h(P); v = u + 1; row = np.floor(v * 4); t = v * 4 - row; q = (along + 5) * 4 + (row % 2) * .5; col = np.floor(q); s = np.abs(q - col - .5); jit = np.mod(np.sin(col * 12.9 + row * 78.2) * 43758.5, 1)
+        top = u * UP + .040 + .044 * (1 - t) + .014 * jit - .05 * np.clip(s - .43, 0, 1) / .07 + .008 * noise(P, 5, 2); return np.maximum(np.maximum(P[:, 1] - top, u * UP - .05 - P[:, 1]) * .72, np.maximum(-u - .45, hi_(P)))
+    return f
+piece('CasaBeiral', Part('Pedra', beiralf(lambda P: (P[:, 2], P[:, 0]), lambda P: np.maximum(np.abs(P[:, 0]) - .503, P[:, 2] - .003)), (-.51, -.4, -.5), (.51, .16, .02), .0145, 1900, tint=st, paint=slate), Part('Madeira', grain(U(*[box((x, -.16, -.17), (.045, .045, .28), .01, rot(x=-31)) for x in (-.25, .25)], box((0, -.265, -.40), (.503, .05, .016), .005, rot(x=0))), .006), (-.51, -.5, -.6), (.51, .1, .15), .015, 700, tint=DARK))
+piece('CasaBeiralCanto', Part('Pedra', beiralf(lambda P: (np.minimum(P[:, 0], P[:, 2]), np.where(P[:, 0] < P[:, 2], P[:, 2], P[:, 0])), lambda P: np.maximum(P[:, 0], P[:, 2]) - .003), (-.5, -.4, -.5), (.02, .16, .02), .0145, 1500, tint=st, paint=slate), Part('Pedra', rough(cap((-.46, -.225, -.46), (0, .055, 0), .060), .015, 6), (-.6, -.4, -.6), (.1, .2, .1), .016, 300, tint=(.40, .40, .45)))
+# ---------- móveis
+def chair(c, yaw): f = U(*[box((sx * .19, .23, sz * .19), (.026, .23, .026), .008) for sx in (-1, 1) for sz in (-1, 1)], box((0, .47, 0), (.235, .025, .235), .012), *[box((sx * .20, .75, .20), (.026, .30, .024), .008, rot(x=-7)) for sx in (-1, 1)], *[box((0, y, .205 + (y - .47) * .10), (.20, .050, .014), .008, rot(x=-7)) for y in (.70, .92)], *[box((0, .16, sz * .19), (.18, .016, .014), .005) for sz in (-1, 1)]); return move(f, c, rot(y=yaw))
+top_ = U(*[box((0, .765, -.32 + .16 * i), (.62, .026, .077), .010) for i in range(5)]); legs_ = U(*[S(.02, cap((sx * .48, .03, sz * .26), (sx * .44, .74, sz * .22), .045, .040)) for sx in (-1, 1) for sz in (-1, 1)], box((0, .70, 0), (.50, .035, .28), .01), cap((-.46, .25, 0), (.46, .25, 0), .028))
+piece('CasaMesa', Part('Madeira', grain(U(top_, legs_, chair((-.88, 0, .02), -95), chair((.88, 0, -.05), 82)), .006), (-1.25, -.02, -.5), (1.25, 1.15, .5), .0145, 9000, tint=(1, .74, .54)), Part('Aco', U(cyl((-.30, .80, .16), .115, .012), both(shell(cyl((.30, .87, .12), .048, .075), 0, .006), half((0, 1, 0), .94)), torus((.36, .87, .12), .034, .008, 2), cyl((.02, .80, -.12), .060, .010), cyl((.02, .83, -.12), .020, .03)), (-.5, .76, -.3), (.5, .98, .4), .0085, 1600, tint=(.62, .58, .54)), Part('Couro', rough(S(.03, ell((-.33, .845, .15), (.085, .045, .055)), ell((-.25, .84, .19), (.05, .035, .045))), .01, 9), (-.5, .78, .0), (-.1, .92, .32), .009, 500, tint=(1.5, 1.05, .62)), Part('Linho', U(cyl((.02, .915, -.12), .019, .07), box((-.0, .7945, .0), (.17, .003, .40), .002)), (-.3, .77, -.42), (.3, 1.0, .42), .009, 700, tint=(.88, .80, .62)), Part('Osso', ell((.02, 1.015, -.12), (.010, .028, .010)), (-.02, .96, -.16), (.06, 1.06, -.08), .005, 200, tint=(1, .62, .20), glow=True))
+bed = U(*[box((sx * .52, .30, .92), (.05, .32, .05), .015) for sx in (-1, 1)], *[box((sx * .52, .52, -.92), (.055, .54, .055), .015) for sx in (-1, 1)], *[box((sx * .52, .30, 0), (.030, .095, .90), .012) for sx in (-1, 1)], box((0, .36, .92), (.50, .13, .026), .012), *[box((0, .42 + .17 * i, -.92), (.50, .074, .024), .012) for i in range(4)], *[ell((sx * .52, 1.09, -.92), (.07, .06, .07)) for sx in (-1, 1)], box((0, .26, 0), (.50, .03, .90), .01))
+fold = lambda P: .035 * np.sin(P[:, 2] * 9 + 2 * noise(P, 2)) * noise(P + 3, 1.6)
+piece('CasaCama', Part('Madeira', grain(bed, .006), (-.65, -.02, -1.0), (.65, 1.18, 1.0), .0155, 4200, tint=(.92, .66, .48)), Part('Linho', S(.03, box((0, .40, -.02), (.475, .10, .87), .06), rough(ell((0, .545, -.66), (.35, .085, .17)), .012, 6)), (-.52, .28, -.95), (.52, .68, .9), .0155, 1800, tint=(.88, .84, .76)), Part('Cabelo', lambda P: box((0, .445, .21), (.535, .112, .68), .07)(P) - .02 * noise(P * A(2, 1, 1), 7, 2) + fold(P), (-.62, .24, -.52), (.62, .64, .95), .0135, 5200, tint=(.66, .52, .42), paint=lambda V: .70 + .5 * (noise(V, 2.6)[:, None] + .4)), Part('Tecido', rough(S(.02, box((0, .545, -.40), (.49, .035, .075), .03)), .012, 5), (-.55, .45, -.52), (.55, .63, -.28), .012, 700, tint=(.55, .10, .10)))
+body = U(box((0, .58, -.02), (.80, .60, .32), .06), box((0, 1.65, -.10), (.50, .60, .22), .08), box((0, 2.35, -.12), (.41, .40, .18), .06))
+HC = np.array([((i + (j % 2) * .5) * .34 - 1.02, j * .235, (k - 1) * .34 + (j % 2) * .1) for i in range(7) for j in range(13) for k in range(3)]) + np.random.default_rng(2).uniform(-.06, .06, (273, 3))
+def cells(P):
+    q = (P + .04 * np.stack([noise(P, 2.4, 2), noise(P + 4, 2.4, 2), noise(P + 8, 2.4, 2)], -1)) * A(1, 1.3, 1); D = np.sqrt(((q[:, None] - (HC * (1, 1.3, 1)).astype(np.float32)[None]) ** 2).sum(-1)); o = np.partition(D, 1, 1)[:, :2]; return D.argmin(1), np.clip((o[:, 1] - o[:, 0]) / .09, 0, 1)
+def fp(P):
+    d = body(P); near = d < .16; out = d.copy(); k, e = cells(P[near]); out[near] = d[near] - .075 * e ** .5 + .02 - .01 * noise(P[near], 5, 2); return np.maximum(out, -box((0, .52, .30), (.44, .42, .42), .16)(P)) * .7
+def firetone(V): k, e = cells(V); return np.random.default_rng(4).uniform(.55, 1, (273, 1))[k] * np.array(((.92, .95, 1.0), (1, .90, .80), (.85, .88, .90)))[k % 3] * (.30 + .70 * e[:, None])
+piece('CasaLareira', Part('Pedra', fp, (-1.0, -.02, -.55), (1.0, 2.8, .5), .024, 9000, tint=(1, 1, 1), paint=lambda V: firetone(V) * np.where((np.abs(V[:, 0:1]) < .5) & (V[:, 1:2] < 1.15) & (V[:, 2:3] > -.2), .5, 1)), Part('Madeira', grain(box((0, 1.24, .08), (.98, .065, .36), .02), .012), (-1.05, 1.1, -.35), (1.05, 1.36, .5), .019, 900, tint=DARK), Part('Madeira', U(*[cap((-.30, .13 + .02 * i, -.02 + .13 * i), (.30, .15 + .02 * i, .02 + .13 * i), .058, .050) for i in range(3)], cap((-.18, .26, .0), (.22, .25, .22), .048, .042)), (-.4, .02, -.15), (.4, .36, .36), .013, 1200, tint=(.20, .15, .13)), Part('Osso', U(*[rough(ell((x, .10, z), (.10, .035, .07)), .03, 9) for x, z in ((-.2, .05), (.05, .15), (.22, .0), (-.08, .24))]), (-.4, .02, -.15), (.4, .2, .4), .012, 700, tint=(1, .24, .04), glow=True), Part('Aco', U(cyl((-.55, 1.345, .1), .05, .04), cyl((.62, 1.36, .12), .038, .055), torus((.3, 1.36, .14), .055, .012, 2)), (-.7, 1.28, -.05), (.75, 1.48, .3), .009, 900, tint=(.60, .52, .38)))
+lamp = U(cyl((0, .03, 0), .15, .025), line([(0, .03, 0), (0, 1.62, 0), (.06, 1.80, 0), (.20, 1.84, 0), (.27, 1.76, 0)], .017), *[torus((0, y, 0), .030, .012) for y in (.4, .9, 1.4)], *[cap((.15 * np.cos(q), .02, .15 * np.sin(q)), (.02 * np.cos(q), .26, .02 * np.sin(q)), .012) for q in (0, 2.1, 4.2)], cap((.27, 1.76, 0), (.27, 1.66, 0), .006), cyl((.27, 1.62, 0), .085, .035, .02), cyl((.27, 1.31, 0), .078, .016), *[cap((.27 + .066 * np.cos(q), 1.32, .066 * np.sin(q)), (.27 + .066 * np.cos(q), 1.59, .066 * np.sin(q)), .007) for q in np.arange(6) * 1.047])
+piece('CasaLanterna', Part('Aco', lamp, (-.2, -.01, -.2), (.4, 1.9, .2), .0095, 4200, tint=(.8, .72, .66)), Part('Osso', S(.03, ell((.27, 1.42, 0), (.045, .07, .045)), cap((.27, 1.44, 0), (.27, 1.56, 0), .03, .006)), (.2, 1.3, -.07), (.34, 1.6, .07), .008, 500, tint=WARM, glow=True))
+ns = {}; exec(compile(src[src.index('def skull('):src.index('def rags(')], 'x', 'exec'), m_); SK = move(m_['skull']((0, 0, 0), 1.0, .02), (.45, 2.22, .04), rot(y=25))
+g = np.random.default_rng(11); books = []; tints = []
+for sh in range(4):
+    x = -.62
+    while x < .58:
+        w = g.uniform(.022, .045); h = g.uniform(.13, .20)
+        if g.random() < .14: x += .10; continue
+        books.append((x + w, .19 + .50 * sh + h, w * .93, h, g.uniform(.10, .15), g.choice([0, 0, 0, 0, 9]))); x += 2 * w + .003
+col = [(.42, .08, .07), (.10, .20, .16), (.12, .14, .30), (.46, .30, .10), (.24, .12, .22)]
+def bookpaint(V):
+    out = np.ones((len(V), 3)); c = np.array([(q[0], q[1]) for q in books]); k = (np.abs(V[:, None, 0] - c[None, :, 0]) + .3 * np.abs(V[:, None, 1] - c[None, :, 1])).argmin(1); return np.array(col)[(k * 7 + k // 3) % 5] * 1.25
+piece('CasaEstante', Part('Madeira', grain(U(*[box((s * .72, 1.03, 0), (.032, 1.03, .20), .010) for s in (-1, 1)], *[box((0, .14 + .50 * i, 0), (.72, .024, .195), .008) for i in range(5)], box((0, 1.03, -.185), (.72, 1.0, .012), .004), box((0, 2.09, .02), (.80, .04, .24), .014)), .006), (-.85, -.02, -.25), (.85, 2.15, .28), .0155, 4000, tint=(.85, .62, .46)), Part('Linho', U(*[box((q[0], q[1], .01), (q[2], q[3], q[4]), .006, rot(z=q[5])) for q in books]), (-.7, .14, -.18), (.7, 2.0, .2), .0125, 9000, tint=(1, 1, 1), paint=bookpaint), Part('Osso', SK, (.28, 2.1, -.18), (.62, 2.42, .22), .009, 1200, tint=(.8, .72, .58)))
+nest = lambda P: both(torus((0, .12, 0), .50, .135), half((0, -1, 0), 0))(P) - .022 * np.sin(np.arctan2(P[:, 0], P[:, 2]) * 34 + P[:, 1] * 38) - .01 * noise(P, 6)
+piece('CasaNinho', Part('Madeira', nest, (-.72, -.02, -.72), (.72, .32, .72), .0155, 6500, tint=(.86, .66, .40)), Part('Cabelo', lambda P: S(.05, ell((0, .09, 0), (.46, .09, .46)), ell((.12, .15, -.08), (.28, .07, .24)))(P) - .025 * noise(P, 6, 3), (-.55, -.01, -.55), (.55, .3, .55), .013, 3200, tint=(.80, .70, .60)), Part('Osso', S(.012, cap((.30, .24, .30), (.46, .28, .20), .017), *[ell(p, (.030, .026, .026)) for p in ((.295, .245, .325), (.28, .24, .285), (.475, .285, .22), (.465, .28, .175))]), (.2, .18, .1), (.56, .36, .40), .007, 700, tint=(.90, .84, .70)), Part('Aco', S(.02, both(shell(ell((-.72, .05, .28), (.17, .10, .17)), 0, .010), half((0, 1, 0), .10))), (-.95, -.02, .05), (-.5, .14, .5), .010, 900, tint=(.52, .48, .46)))
+def rug(P):
+    r = np.hypot(P[:, 0] / .95, P[:, 2] / .70); return np.maximum(np.abs(P[:, 1] - .074 - .010 * noise(P * A(1, 0, 1), 1.4)) - .010, (r - 1 + .012 * np.sin(np.arctan2(P[:, 0], P[:, 2]) * 60)) * .6) * .8
+def weave(V):
+    r = np.hypot(V[:, 0] / .95, V[:, 2] / .70); a_ = np.arctan2(V[:, 0] / .95, V[:, 2] / .70); red, gold, blue = np.array((.50, .07, .06)), np.array((.66, .46, .18)), np.array((.08, .10, .20)); z = np.where((r > .92)[:, None], gold, np.where((r > .78)[:, None], blue, red)); star = r < .34 + .16 * np.abs(np.cos(a_ * 4)); z = np.where((star & (r > .2))[:, None], gold, z); z = np.where((np.abs(r - .70) < .025)[:, None], gold, z); dots = (np.abs(r - .85) < .03) & (np.cos(a_ * 24) > .5); return np.where(dots[:, None], gold, z) * (.75 + .5 * (noise(V, 5)[:, None] + .5))
+piece('CasaTapete', Part('Tecido', rug, (-1.0, .04, -.75), (1.0, .11, .75), .0105, 9000, tint=(1, 1, 1), paint=weave))
+piece('CasaBau', Part('Madeira', grain(U(box((0, .30, 0), (.50, .27, .32), .025), both(move(cyl((0, 0, 0), .33, .50, e=.02), (0, .57, 0), rot(z=90)), half((0, -1, 0), -.585))), .008), (-.6, -.02, -.4), (.6, .95, .4), .015, 3000, tint=(1, .72, .50)), Part('Aco', U(*[U(both(grow(box((0, .30, 0), (.50, .27, .32), .025), .015), lambda P, x=x: np.abs(P[:, 0] - x) - .042), both(grow(move(cyl((0, 0, 0), .33, .50, e=.02), (0, .57, 0), rot(z=90)), .015), lambda P, x=x: np.maximum(np.abs(P[:, 0] - x) - .042, .58 - P[:, 1]))) for x in (-.38, .38)], box((0, .56, .345), (.075, .095, .022), .01), torus((0, .50, .375), .032, .009, 2)), (-.6, -.02, -.4), (.6, .95, .42), .012, 3600, tint=(.85, .78, .70)))
+SW = lambda P: U(box((0, .0, 0), (.044, .46, .014), .004), cap((0, .46, 0), (0, .56, 0), .03, .002), box((0, -.50, 0), (.15, .022, .024), .008), cap((0, -.52, 0), (0, -.70, 0), .018), ell((0, -.73, 0), (.035, .035, .035)))(P)
+AXE = lambda P: U(cap((0, -.70, 0), (0, .55, 0), .020), both(both(cyl((.20, .0, 0), .30, 1, e=.001), half((0, 1, 0), 5)), half((0, 0, 1), 9)) if False else (lambda Q: np.maximum(np.maximum(np.hypot(Q[:, 0] + .02, Q[:, 1] - .38) - .24, -(np.abs(Q[:, 0]) - .02) * 1) , np.abs(Q[:, 2]) - .028 * np.clip(1.15 - np.abs(Q[:, 0]) / .24, .08, 1)) * .8))(P)
+rack = U(*[box((s * .74, .80, -.10), (.045, .82, .045), .012, rot(x=6)) for s in (-1, 1)], *[box((0, y, -.03 - .10 * (y - .3)), (.78, .045, .035), .010) for y in (.38, 1.28)], *[box((s * .74, .04, .10), (.055, .035, .32), .01) for s in (-1, 1)])
+shield = lambda P: np.maximum(ell((0, 0, -.42), (.42, .42, .47))(P), -P[:, 2] - .0); shield_ = lambda P: np.maximum(np.abs(ell((0, 0, -.42), (.42, .42, .47))(P)) - .012, -P[:, 2] - .10)
+piece('CasaArmas', Part('Madeira', grain(rack, .006), (-.9, -.02, -.35), (.9, 1.7, .5), .0155, 2800, tint=(.85, .62, .46)), Part('Aco', U(move(SW, (-.48, .86, .06), rot(z=180, x=0)), move(AXE, (-.12, .92, .07)), move(SW, (.55, .86, .06), rot(z=180))), (-.8, .05, -.06), (.8, 1.75, .2), .0085, 6500, tint=(1, 1, 1)), Part('Madeira', move(shield_, (.22, .62, .24), rot(x=8)), (-.2, .15, .02), (.62, 1.1, .5), .011, 2600, tint=(1, .22, .16)), Part('Aco', move(U(torus((0, 0, -.085), .345, .020, 2), ell((0, 0, .055), (.085, .085, .045)), *[ell((.25 * np.cos(q), .25 * np.sin(q), -.02), (.018, .018, .014)) for q in np.arange(8) * .7854]), (.22, .62, .24), rot(x=8)), (-.2, .15, .02), (.62, 1.1, .5), .010, 2400, tint=(.60, .52, .40)))
+altar = rough(U(cyl((0, .10, 0), .56, .10, .52, .03), cyl((0, .48, 0), .30, .32, .24, .03), cyl((0, .86, 0), .46, .07, .50, .03)), .02, 4)
+piece('CasaAltar', Part('Pedra', altar, (-.62, -.02, -.62), (.62, 1.0, .62), .018, 3400, tint=(.95, .97, 1)), Part('Osso', U(*[torus((0, .935, 0), r_, .010) for r_ in (.18, .36)], *[cap((.18 * np.sin(q), .935, .18 * np.cos(q)), (.36 * np.sin(q + .35), .935, .36 * np.cos(q + .35)), .009) for q in np.arange(6) * 1.047]), (-.5, .9, -.5), (.5, .96, .5), .008, 2200, tint=(.10, .95, .55), glow=True), Part('Linho', U(*[rough(cyl((x, .93 + h_ / 2, z), .034, h_ / 2 + .02), .008, 12) for x, z, h_ in ((-.36, .22, .16), (.38, .16, .22), (.24, -.36, .12), (-.28, -.34, .20))]), (-.5, .9, -.5), (.5, 1.2, .5), .009, 1200, tint=(.86, .78, .60)), Part('Osso', U(*[ell((x, .985 + h_, z), (.010, .028, .010)) for x, z, h_ in ((-.36, .22, .16), (.38, .16, .22), (.24, -.36, .12), (-.28, -.34, .20))]), (-.5, .95, -.5), (.5, 1.35, .5), .006, 700, tint=WARM, glow=True))
+herbs = np.random.default_rng(6); pts = [(x + herbs.uniform(-.05, .05), z + herbs.uniform(-.03, .03)) for x in np.linspace(-.68, .68, 8) for z in (-.17, .15)]
+piece('CasaHorta', Part('Madeira', grain(U(*[box((0, .15, s * .40), (.90, .14, .032), .010) for s in (-1, 1)], *[box((s * .88, .15, 0), (.032, .14, .40), .010) for s in (-1, 1)], *[box((sx * .88, .18, sz * .40), (.05, .18, .05), .012) for sx in (-1, 1) for sz in (-1, 1)]), .008), (-1, -.02, -.5), (1, .4, .5), .016, 1900, tint=(1, .76, .56)), Part('Lama', rough(box((0, .13, 0), (.86, .11, .37), .02), .03, 6), (-.92, 0, -.42), (.92, .3, .42), .022, 900, tint=(.42, .34, .30)), Part('Folhas', U(*[U(*[ell((x + .055 * np.cos(q), .30 + .03 * (k % 2), z + .055 * np.sin(q)), (.050, .055, .034)) for k, q in enumerate(np.arange(5) * 1.2566 + x)]) for x, z in pts]), (-.9, .2, -.4), (.9, .45, .4), .013, 5200, tint=(.55, .85, .42)), Part('Linho', U(*[ell((x, .39, z), (.030, .024, .030)) for x, z in pts[::3]]), (-.9, .33, -.4), (.9, .45, .4), .009, 700, tint=(.72, .20, .62)))
+# ---------- coisas para cortar
+piece('CasaToco', Part('Madeira', rough(U(cyl((0, .20, 0), .27, .22, .23, .02), *[cap((.16 * np.cos(q), .10, .16 * np.sin(q)), (.46 * np.cos(q), -.02, .46 * np.sin(q)), .09, .03) for q in np.arange(5) * 1.2566]), .03, 5), (-.6, -.03, -.6), (.6, .5, .6), .02, 1500, tint=(.55, .42, .32), paint=lambda V: np.where(V[:, 1:2] > .405, 1.7 + .35 * np.sin(np.hypot(V[:, 0:1], V[:, 2:3]) * 130), 1)))
+stones = rough(U(*[box((x, y, z), (a1, b1, c1), .06, rot(y=q, x=w)) for x, y, z, a1, b1, c1, q, w in ((0, .32, 0, .52, .36, .42, 20, 8), (.55, .18, .25, .26, .22, .28, 50, -10), (-.52, .16, .28, .28, .20, .22, -30, 6), (.05, .70, -.08, .30, .20, .26, 70, 12))]), .09, 2.4)
+piece('CasaRocha', Part('Pedra', stones, (-1, -.05, -.7), (1, 1.1, .75), .024, 3600, tint=(.80, .78, .80)))
+
+ORDER = ['CasaPiso', 'CasaLaje', 'CasaTapete', 'CasaParede', 'CasaPedra', 'CasaJanela', 'CasaPorta', 'CasaLanterna', 'CasaLareira', 'CasaMesa', 'CasaCama', 'CasaEstante', 'CasaBau', 'CasaArmas', 'CasaAltar', 'CasaNinho', 'CasaHorta']
+if __name__ == '__main__':
+    if pick == ['retratos']:
+        sys.argv = ['x', os.path.join(OUT_, '..', 'Texturas')]; g = {'__name__': 'icones', '__file__': here + '/icones.py'}; exec(compile(open(here + '/icones.py').read(), 'icones', 'exec'), g); C = g['CELL']; tex = sys.argv[1]
+        kind = {'Madeira': (0, 'Madeira', 1.6, .75), 'Pedra': (0, 'Pedra', 1, .85), 'Lama': (0, 'Lama', 1, .9), 'Aco': (1, 'Aco', 1, .4), 'Linho': (4, 'Linho', 3, .9), 'Tecido': (4, 'Tecido', 3, .9), 'Couro': (0, 'Couro', 3, .5), 'Cabelo': (0, 'Cabelo', 3, .8), 'Osso': (0, 'Osso', 1.5, .5), 'Folhas': (0, None, 1, .6)}
+        mean = lambda n: ((np.asarray(Image.open(f'{tex}/{n}_cor.jpg').convert('RGB'), float) / 255) ** 2.2).mean((0, 1)); sheet = np.zeros((3 * C, 6 * C, 4), np.uint8); y, x = np.mgrid[-1:1:C * 1j, -1:1:C * 1j]
+        g2 = {'__name__': 'modelos'}; exec(compile(src[:src.index('FLOORS = ')], 'modelos', 'exec'), g2); g2['save'] = lambda n, parts, b=False: made.setdefault(n, parts); g2['places']()
+        for i, n in enumerate(ORDER + ['Forja']):
+            lo = np.min([p.lo for p in made[n]], 0); hi = np.max([p.hi for p in made[n]], 0); c = ((lo + hi) / 2).astype(np.float32); size = float(np.linalg.norm(hi - lo)) * .43; out = []
+            for q in made[n]:
+                k, name, rep, ro = kind[q.mat]; base = np.clip(mean(q.mat) * 3.4, 0, .8) if q.mat != 'Folhas' else np.array((.12, .24, .07)); t = np.clip(np.array(q.tint) * (1 if q.glow else base), 0, 1) ** (1 / 2.2)
+                if n == 'CasaTapete': t = np.array((.62, .16, .12))
+                if n == 'CasaEstante' and q.mat == 'Couro': t = np.array((.55, .22, .16))
+                out.append(((lambda P, f=q.f: f(P * size + c) / size), (tuple(t), 2) if q.glow else (tuple(t), k, name, rep, ro)))
+            img = g['draw'](out, (24, -30, 0), 1.0); im = np.asarray(img, float) / 255; b_ = np.stack([.10 - .05 * y - .03 * np.hypot(x, y)] * 3, -1) * np.array((1.15, 1, .85)); al = im[..., 3:4]; rgb = im[..., :3] * al + b_.clip(.02, 1) * (1 - al); sheet[i // 6 * C:(i // 6 + 1) * C, i % 6 * C:(i % 6 + 1) * C] = np.concatenate([rgb.clip(0, 1) * 255, np.full((C, C, 1), 255)], -1); print(n, flush=True)
+        Image.fromarray(sheet).resize((6 * 192, 3 * 192), Image.LANCZOS).save(tex + '/Casa.png')
+    else:
+        m_['OUT'] = OUT_
+        for n, parts in made.items():
+            if not pick or n in pick: m_['save_raw'](n, list(parts))

@@ -1,4 +1,4 @@
-"""Faz os modelos dos equipamentos (Item00 a Item36) com as mesmas formas das imagens da mochila (icones.py).
+"""Faz os modelos dos equipamentos (Item00 a Item38) com as mesmas formas das imagens da mochila (icones.py).
 Uso, na raiz do projeto: python3 Tools/Arte/itens3d.py Assets/Zaron/Resources/Zaron/Modelos [números]
 A ordem é a do Catalog: armas, armaduras, roupas, artefatos e lendários. As armas têm a origem no osso da mão."""
 import os, sys, numpy as np
@@ -17,7 +17,7 @@ def look(material):
     if name not in MEAN: MEAN[name] = ((np.asarray(Image.open(f'{TEXTURES}/{name}_cor.jpg').convert('RGB'), float) / 255) ** 2.2).mean((0, 1))
     return name, tuple(np.clip(c / MEAN[name] * (1.0 if kind == 1 else 1.15), .02, 1)), False
 # Tamanho e altura do punho de cada arma, nas medidas da imagem.
-HOLD = {0: (.66, -.72), 1: (.56, -.52), 2: (.64, -.72), 3: (.64, -.72), 4: (.64, -.62), 5: (.82, -.32), 6: (.84, -.12), 7: (.92, -.12), 28: (.70, -.62), 29: (.68, -.72), 30: (.66, -.72)}
+HOLD = {0: (.66, -.72), 1: (.56, -.52), 2: (.64, -.72), 3: (.64, -.72), 4: (.64, -.62), 5: (.82, -.32), 6: (.84, -.12), 7: (.92, -.12), 28: (.70, -.62), 29: (.68, -.72), 30: (.66, -.72), 37: (.86, -.32)}
 ox, oy = HA[0] - WR[0], HA[1] + .028 - WR[1]
 def make(n):
     todo = i_['weapons'] + i_['armors'] + i_['cloths'] + i_['relics'] + i_['legends']; parts = todo[n] if n >= 0 else i_['rest'][0]; out = []; hand = n in HOLD
@@ -37,4 +37,4 @@ def make(n):
     save_raw('Frasco' if n < 0 else 'Item%02d' % n, out)
 
 if __name__ == '__main__':
-    with Pool(2) as pool: list(pool.imap_unordered(make, pick or list(range(-1, 37))))
+    with Pool(2) as pool: list(pool.imap_unordered(make, pick or list(range(-1, 39))))

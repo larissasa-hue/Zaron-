@@ -69,7 +69,7 @@ namespace Zaron
 
             Rig rig = figure.AddComponent<Rig>();
             rig.Setup(bones, skin, style);
-            if (style == RigStyle.Dragon) rig.SetWings("AsaDragao");
+            if (name == "Dragao") rig.SetWings("AsaDragao");
             if (Exists("Arma" + name)) rig.SetWeapon("Arma" + name);
             return rig;
         }
