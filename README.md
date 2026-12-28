@@ -1,6 +1,6 @@
 # ZARON: Fallen Gods
 
-RPG de ação 3D de fantasia sombria para Android e iOS, feito em Unity 6.7 LTS (6000.7.1f1).
+RPG de ação 3D de fantasia sombria para computador (Windows), Android e iOS, feito em Unity 6.7 LTS (6000.7.1f1).
 
 ## Como abrir
 
@@ -8,6 +8,7 @@ RPG de ação 3D de fantasia sombria para Android e iOS, feito em Unity 6.7 LTS 
 2. No Unity Hub, vá em **Projetos > Adicionar > Adicionar projeto do disco** e escolha a pasta clonada.
 3. Abra o projeto. A primeira abertura demora. Se o Unity perguntar sobre ativar o novo Input System, responda **Yes**.
 4. No menu do topo, clique em **ZARON > Jogar arena de teste**.
+5. Para gerar o jogo de computador, clique em **ZARON > Gerar jogo para Windows**. Ele fica em `Builds/ZARON`, com o `ZARON.exe`.
 
 ## Controles
 
@@ -17,14 +18,16 @@ RPG de ação 3D de fantasia sombria para Android e iOS, feito em Unity 6.7 LTS 
 | Atacar | Botão esquerdo em um inimigo, ou J | ATACAR |
 | Habilidade 1 (Meteoro, Julgar, Legião, Ciclone) | Botão direito, ou E | Botão com o nome |
 | Habilidade 2 (Nova, Bênção, Rito, Brado) | R | Botão com o nome |
+| Poderes de nível (abrem nos níveis 2, 4, 7 e 11) | 1, 2, 3 e 4 | Barra entre os globos |
 | Esquivar | Espaço | ESQUIVA |
 | Beber frasco | Q | FRASCO |
-| Elixires | 1 e 2 | Botões ao lado do globo |
-| Objeto místico do atalho | 3 | Botão com o nome |
+| Elixires | Z e X | Botões ao lado do globo |
+| Objeto místico do atalho | V | Botão com o nome |
 | Falar, portal, estrada, ritual | F | Tocar no botão que aparece |
 | Diário e mapa | M | DIÁRIO e MAPA |
 | Mochila | B | MOCHILA |
 | Códice | C | DIÁRIO > CÓDICE |
+| Tela cheia ou janela | F11 | |
 
 ## Como funciona
 
@@ -34,6 +37,7 @@ RPG de ação 3D de fantasia sombria para Android e iOS, feito em Unity 6.7 LTS 
 - **Chefes:** Vharok, Bramorn, Ysmera, Nehrez, Karduun e o dragão Vhalgaroth, a cada cinco hordas da região. Cada um abre novos caminhos no mapa.
 - **Comércio (nas cidades):** onze lojas em cada cidade: ferreiro, duas de poções, materiais, artefatos, mascate, armas, armaduras, roupas, objetos místicos e raridades. Todos vendem, compram e trocam. O estoque se renova a cada chegada.
 - **Atributos:** itens têm de 0 a 4 atributos sorteados, conforme a raridade, e cada lendário tem um poder próprio. A forja sorteia de novo.
+- **Poderes:** duas magias de classe e mais quatro que se abrem com o nível, com custo e tempo de espera (`Ability.cs`, `Zones.cs`).
 - **Talentos:** um ponto por nível, em três caminhos por classe (DIÁRIO > HERÓI).
 - **Campeões:** inimigos com círculo colorido, um dom e um item garantido.
 - **Contagem de Zaron:** desafio sem fim, na Praça dos Obeliscos das cidades, aberto depois de Karduun.
@@ -41,6 +45,7 @@ RPG de ação 3D de fantasia sombria para Android e iOS, feito em Unity 6.7 LTS 
 - **Materiais:** Ferro Negro, Couro Grosso, Osso Antigo e Essência Sombria caem dos monstros e servem para construir. A Lágrima de Dragão é a mais rara e vem do Ninho.
 - **Conversas:** comerciantes, cronistas, bardos, nobres e chefes têm diálogos com respostas. Em Azhkar, jura-se lealdade a uma de três casas. Heróis, monstros e passantes também falam em balões.
 - **Códice:** ficha de cada equipamento, material, objeto, monstro e lugar.
+- **Computador:** tela cheia, qualidade e sair ficam em DIÁRIO > HERÓI.
 - **Som:** efeitos, murmúrio de vozes, ambientes e cinco músicas. O volume muda em DIÁRIO > HERÓI.
 - **Missões:** história em capítulos e dois contratos que se renovam. A recompensa se recebe no Diário.
 - **Forja (nas cidades):** machados épicos, asas, arma, armadura e força.

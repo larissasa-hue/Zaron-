@@ -128,7 +128,7 @@ namespace Zaron
 
             if (element == Element.Holy) Effects.Pillar(transform.position, element, radius * 0.6f);
             Effects.Burst(transform.position + Vector3.up * 0.4f, element, radius * 1.3f);
-            Sound.PlayAt(element == Element.Fire ? "explosao" : "luz", transform.position, 0.8f);
+            Sound.PlayAt(element == Element.Fire ? "explosao" : element == Element.Steel ? "impacto" : "luz", transform.position, 0.8f);
             Effects.Dust(transform.position, radius, 12);
             owner.Blast(transform.position, radius, power, element);
             owner.ShakeView(0.35f);

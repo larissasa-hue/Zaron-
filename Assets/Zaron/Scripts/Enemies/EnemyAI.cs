@@ -328,6 +328,13 @@ namespace Zaron
             rig.Flash(FrostColor, true);
         }
 
+        /// <summary>Puxado por um poder. Chefes não saem do lugar, e os grandes vão devagar.</summary>
+        public void Drag(Vector3 step)
+        {
+            if (IsDead || Kind.Boss || state == State.Rise) return;
+            body.Move(step * (Kind.SlamRadius > 0f ? 0.4f : 1f));
+        }
+
         /// <summary>Atordoa por mais tempo e cancela o golpe, menos no chefe.</summary>
         public void Stun(float seconds)
         {

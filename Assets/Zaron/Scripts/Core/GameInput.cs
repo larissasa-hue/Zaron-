@@ -12,7 +12,7 @@ namespace Zaron
     /// <summary>
     /// Único lugar do jogo que lê toque, teclado e mouse.
     /// Celular: joystick no lado esquerdo e botões no direito.
-    /// PC: segurar o botão esquerdo anda até o cursor ou ataca o inimigo apontado.
+    /// Computador: segurar o botão esquerdo anda até o cursor ou ataca o inimigo apontado. Poderes de 1 a 4, elixires em Z e X.
     /// </summary>
     [DefaultExecutionOrder(-100)]
     public class GameInput : MonoBehaviour
@@ -28,6 +28,8 @@ namespace Zaron
         public bool PowerElixirPressed { get; private set; }
         public bool StoneElixirPressed { get; private set; }
         public bool MysticPressed { get; private set; }
+        /// <summary>Poder pedido neste quadro, de 0 a 3, ou -1.</summary>
+        public int AbilityPressed { get; private set; }
         public bool CodexPressed { get; private set; }
         public bool MenuPressed { get; private set; }
         public bool UsePressed { get; private set; }
@@ -68,6 +70,13 @@ namespace Zaron
         bool stickSeen, attackSeen;
         bool pointerCaptured;
 
+        /// <summary>Toque na barra de poderes, pelo dedo ou pelo mouse.</summary>
+        public void AskAbility(int index) { asked = index; }
+        public void AskSkill() { askedSkill = true; }
+        public void AskPower() { askedPower = true; }
+        int asked = -1;
+        bool askedSkill, askedPower;
+
         void Awake()
         {
             UsingTouch = Application.isMobilePlatform;
@@ -78,6 +87,7 @@ namespace Zaron
             stickSeen = attackSeen = false;
             SkillPressed = PowerPressed = DodgePressed = PotionPressed = false;
             PowerElixirPressed = StoneElixirPressed = MenuPressed = UsePressed = BagPressed = MysticPressed = CodexPressed = false;
+            AbilityPressed = -1;
 
             ReadTouches();
             if (!stickSeen) stickFinger = NoFinger;
@@ -91,7 +101,14 @@ namespace Zaron
             Vector2 keys = ReadDesktop();
             Move = Vector2.ClampMagnitude(stick + keys, 1f);
 
+            if (asked >= 0) AbilityPressed = asked;
+            SkillPressed |= askedSkill;
+            PowerPressed |= askedPower;
+            asked = -1;
+            askedSkill = askedPower = false;
+
             if (Ui.Modal == null) return;
+            AbilityPressed = -1;
             // Com uma janela aberta, nada chega ao personagem.
             Move = Vector2.zero;
             AttackHeld = PointerHeld = SkillPressed = PowerPressed = DodgePressed = PotionPressed = false;
@@ -169,9 +186,14 @@ namespace Zaron
                 SkillPressed |= k.eKey.wasPressedThisFrame;
                 PowerPressed |= k.rKey.wasPressedThisFrame;
                 PotionPressed |= k.qKey.wasPressedThisFrame;
-                PowerElixirPressed |= k.digit1Key.wasPressedThisFrame;
-                StoneElixirPressed |= k.digit2Key.wasPressedThisFrame;
-                MysticPressed |= k.digit3Key.wasPressedThisFrame;
+                if (k.digit1Key.wasPressedThisFrame) AbilityPressed = 0;
+                if (k.digit2Key.wasPressedThisFrame) AbilityPressed = 1;
+                if (k.digit3Key.wasPressedThisFrame) AbilityPressed = 2;
+                if (k.digit4Key.wasPressedThisFrame) AbilityPressed = 3;
+                PowerElixirPressed |= k.zKey.wasPressedThisFrame;
+                StoneElixirPressed |= k.xKey.wasPressedThisFrame;
+                MysticPressed |= k.vKey.wasPressedThisFrame;
+                if (k.f11Key.wasPressedThisFrame) Desktop.ToggleScreen();
                 CodexPressed |= k.cKey.wasPressedThisFrame;
                 UsePressed |= k.fKey.wasPressedThisFrame;
                 BagPressed |= k.bKey.wasPressedThisFrame;
@@ -179,6 +201,8 @@ namespace Zaron
             }
 
             Mouse m = Mouse.current;
+            // Notebook com tela de toque: mexer no mouse devolve os controles de computador.
+            if (m != null && UsingTouch && !Application.isMobilePlatform && m.delta.ReadValue().sqrMagnitude > 4f && !StickActive) UsingTouch = false;
             if (m != null && !UsingTouch)
             {
                 PointerPosition = m.position.ReadValue();
@@ -210,14 +234,21 @@ namespace Zaron
             SkillPressed |= Input.GetKeyDown(KeyCode.E);
             PowerPressed |= Input.GetKeyDown(KeyCode.R);
             PotionPressed |= Input.GetKeyDown(KeyCode.Q);
-            PowerElixirPressed |= Input.GetKeyDown(KeyCode.Alpha1);
-            StoneElixirPressed |= Input.GetKeyDown(KeyCode.Alpha2);
-            MysticPressed |= Input.GetKeyDown(KeyCode.Alpha3);
+            if (Input.GetKeyDown(KeyCode.Alpha1)) AbilityPressed = 0;
+            if (Input.GetKeyDown(KeyCode.Alpha2)) AbilityPressed = 1;
+            if (Input.GetKeyDown(KeyCode.Alpha3)) AbilityPressed = 2;
+            if (Input.GetKeyDown(KeyCode.Alpha4)) AbilityPressed = 3;
+            PowerElixirPressed |= Input.GetKeyDown(KeyCode.Z);
+            StoneElixirPressed |= Input.GetKeyDown(KeyCode.X);
+            MysticPressed |= Input.GetKeyDown(KeyCode.V);
+            if (Input.GetKeyDown(KeyCode.F11)) Desktop.ToggleScreen();
             CodexPressed |= Input.GetKeyDown(KeyCode.C);
             UsePressed |= Input.GetKeyDown(KeyCode.F);
             BagPressed |= Input.GetKeyDown(KeyCode.B);
             MenuPressed |= Input.GetKeyDown(KeyCode.M) || Input.GetKeyDown(KeyCode.Escape);
 
+            // Notebook com tela de toque: sem dedos na tela, o clique devolve os controles de computador.
+            if (UsingTouch && !Application.isMobilePlatform && Input.touchCount == 0 && Input.GetMouseButtonDown(0)) UsingTouch = false;
             // No celular o toque também simula o mouse; por isso só vale sem toque.
             if (!UsingTouch)
             {

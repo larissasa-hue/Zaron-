@@ -56,15 +56,11 @@ namespace Zaron
             RenderSettings.defaultReflectionMode = UnityEngine.Rendering.DefaultReflectionMode.Custom;
             if (reflection == null) reflection = NightReflection();
             RenderSettings.customReflectionTexture = reflection;
-            QualitySettings.pixelLightCount = Mathf.Max(QualitySettings.pixelLightCount, 4);
-            QualitySettings.shadowDistance = 45f;
-            QualitySettings.antiAliasing = Application.isMobilePlatform ? 2 : 4;
             QualitySettings.anisotropicFiltering = AnisotropicFiltering.ForceEnable;
-            if (!Application.isMobilePlatform)
-            {
-                QualitySettings.shadowResolution = ShadowResolution.VeryHigh;
-                QualitySettings.shadowCascades = 4;
-            }
+            QualitySettings.pixelLightCount = 4;
+            QualitySettings.shadowDistance = 45f;
+            QualitySettings.antiAliasing = 2;
+            Desktop.Apply(); // no computador, vale a qualidade escolhida
             Effects.MistColor = region.Mist;
             Effects.Embers = region.Id == RegionId.Volcano || region.Id == RegionId.Nest;
             Effects.Snow = region.Id == RegionId.Nevhara;

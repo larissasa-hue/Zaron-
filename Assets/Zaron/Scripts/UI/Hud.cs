@@ -38,6 +38,18 @@ namespace Zaron
         Text healthText, furyText, info, gear, title, bag, tracker, trackerNote, announce, loot, death, trial, bossName, potionLabel, keys, powerSlot, stoneSlot, mysticSlot, use, bagButton;
         RectTransform xpFill, bossBar, bossFill, stickBase, stickKnob, useButton;
         readonly RectTransform[] buttons = new RectTransform[5];
+
+        /// <summary>Quadro da barra de poderes.</summary>
+        class PowerSlot
+        {
+            public Image Frame, Picture;
+            public RectTransform Shade;
+            public Text Key, Note;
+        }
+
+        readonly PowerSlot[] bar = new PowerSlot[2 + Ability.Count];
+        RectTransform healthPlace, furyPlace;
+        PlayerController body;
         readonly List<Floater> floaters = new List<Floater>();
         int nextFloater;
         float announceAge = AnnounceTime, lootAge = LootTime, hurtAmount;
@@ -80,9 +92,11 @@ namespace Zaron
             xpFill = BarFill(xpBack, new Color(0.85f, 0.62f, 0.2f));
             info = Label("Info", root, 25, bottom, new Vector2(0f, 54f));
             gear = Label("Equipamento", root, 20, bottom, new Vector2(0f, 26f));
-            healthGlobe = CreateGlobe(root, "Vida", -255f, new Color(0.62f, 0.03f, 0.05f), out healthText);
-            furyGlobe = CreateGlobe(root, "Energia", 255f, stats.Hero.ResourceColor, out furyText);
-            keys = Label("Teclas", root, 20, bottom, new Vector2(0f, 200f));
+            healthGlobe = CreateGlobe(root, "Vida", new Color(0.62f, 0.03f, 0.05f), out healthText, out healthPlace);
+            furyGlobe = CreateGlobe(root, "Energia", stats.Hero.ResourceColor, out furyText, out furyPlace);
+            body = stats.GetComponent<PlayerController>();
+            CreateBar(root);
+            keys = Label("Teclas", root, 20, bottom, new Vector2(0f, 212f));
 
             powerSlot = Ui.AddButton("", root, bottom, new Vector2(-420f, 44f), new Vector2(120f, 64f), 19, stats.DrinkPowerElixir);
             stoneSlot = Ui.AddButton("", root, bottom, new Vector2(-548f, 44f), new Vector2(120f, 64f), 19, stats.DrinkStoneElixir);
@@ -216,13 +230,13 @@ namespace Zaron
             trial.text = game.TrialText;
             trial.color = game.TrialHurry ? new Color(1f, 0.35f, 0.25f) : new Color(0.55f, 0.80f, 1f);
             death.text = player.IsDead ? "VOCÊ CAIU" : "";
-            powerSlot.text = (player.PowerElixirActive ? "ATIVO" : "FORÇA") + "\n" + player.PowerElixirs + (input.UsingTouch ? "" : "  [1]");
-            stoneSlot.text = (player.StoneElixirActive ? "ATIVO" : "PEDRA") + "\n" + player.StoneElixirs + (input.UsingTouch ? "" : "  [2]");
+            powerSlot.text = (player.PowerElixirActive ? "ATIVO" : "FORÇA") + "\n" + player.PowerElixirs + (input.UsingTouch ? "" : "  [Z]");
+            stoneSlot.text = (player.StoneElixirActive ? "ATIVO" : "PEDRA") + "\n" + player.StoneElixirs + (input.UsingTouch ? "" : "  [X]");
             powerSlot.transform.parent.gameObject.SetActive(player.PowerElixirs > 0 || player.PowerElixirActive);
             stoneSlot.transform.parent.gameObject.SetActive(player.StoneElixirs > 0 || player.StoneElixirActive);
 
             int objects = player.Mystics[(int)player.Quick];
-            mysticSlot.text = Catalog.Mystics[(int)player.Quick].Name + "\n" + objects + (input.UsingTouch ? "" : "  [3]");
+            mysticSlot.text = Catalog.Mystics[(int)player.Quick].Name + "\n" + objects + (input.UsingTouch ? "" : "  [V]");
             mysticSlot.transform.parent.gameObject.SetActive(objects > 0);
 
             UpdateQuests();
@@ -245,6 +259,7 @@ namespace Zaron
             foreach (Floater floater in floaters) UpdateFloater(floater, step);
             UpdateBubbles(step);
             UpdateTouch();
+            UpdateBar();
         }
 
         void UpdateQuests()
@@ -281,10 +296,70 @@ namespace Zaron
             floater.Text.color = color;
         }
 
+        void CreateBar(Transform root)
+        {
+            Vector2 middle = new Vector2(0.5f, 0.5f);
+            for (int i = 0; i < bar.Length; i++)
+            {
+                int index = i;
+                PowerSlot slot = bar[i] = new PowerSlot();
+                slot.Frame = Ui.Framed("Poder " + i, root, Color.white, Ui.Slot);
+                slot.Picture = Ui.Image("Imagem", slot.Frame.transform, Color.white, Icons.Power(Ability.IconOf(player.Hero.Id, i)));
+                Ui.Place(slot.Picture.rectTransform, middle, Vector2.zero, Vector2.one * 62f);
+                RectTransform area = Ui.Image("Espera", slot.Frame.transform, Color.clear, null).rectTransform;
+                Ui.Place(area, middle, Vector2.zero, Vector2.one * 62f);
+                slot.Shade = Ui.Image("Sombra", area, new Color(0f, 0f, 0f, 0.72f), null).rectTransform;
+                Ui.Stretch(slot.Shade);
+                slot.Note = Label("Aviso", slot.Frame.transform, 22, middle, Vector2.zero);
+                slot.Key = Ui.Text("Tecla", slot.Frame.transform, 18, new Vector2(1f, 0f), new Vector2(-32f, 20f), new Vector2(40f, 22f), TextAnchor.MiddleRight);
+                slot.Key.color = Ui.Gold;
+                Ui.Listen(slot.Frame.rectTransform, delegate
+                {
+                    if (index == 0) input.AskSkill();
+                    else if (index == 1) input.AskPower();
+                    else input.AskAbility(index - 2);
+                });
+            }
+        }
+
+        static readonly string[] desktopKeys = { "E", "R", "1", "2", "3", "4" };
+
+        /// <summary>Computador: seis poderes entre os globos. Toque: só os quatro novos, porque as magias da classe têm botão próprio.</summary>
+        void UpdateBar()
+        {
+            bool touch = input.UsingTouch;
+            Vector2 bottom = new Vector2(0.5f, 0f);
+            float side = touch ? 255f : 352f;
+            Ui.Place(healthPlace, bottom, new Vector2(-side, 100f), Vector2.zero);
+            Ui.Place(furyPlace, bottom, new Vector2(side, 100f), Vector2.zero);
+            float shift = touch ? 0f : 100f;
+            Ui.Place((RectTransform)powerSlot.transform.parent, bottom, new Vector2(-420f - shift, 44f), new Vector2(120f, 64f));
+            Ui.Place((RectTransform)stoneSlot.transform.parent, bottom, new Vector2(-548f - shift, 44f), new Vector2(120f, 64f));
+            Ui.Place((RectTransform)mysticSlot.transform.parent, bottom, new Vector2(-700f - shift, 44f), new Vector2(168f, 64f));
+
+            int first = touch ? 2 : 0, count = bar.Length - first;
+            for (int i = 0; i < bar.Length; i++)
+            {
+                PowerSlot slot = bar[i];
+                slot.Frame.gameObject.SetActive(i >= first);
+                if (i < first) continue;
+                Ui.Place(slot.Frame.rectTransform, bottom, new Vector2((i - first - (count - 1) * 0.5f) * 82f, 134f), Vector2.one * 78f);
+                Ability ability = i < 2 ? null : Ability.Of(player.Hero.Id, i - 2);
+                bool open = ability == null || body.IsOpen(i - 2);
+                float wait = ability == null || !open ? 0f : body.Waiting(i - 2);
+                bool enough = player.Fury >= (i == 0 ? player.SkillCost : i == 1 ? player.Hero.PowerCost : ability.Cost);
+                slot.Shade.anchorMax = new Vector2(1f, open ? wait : 1f);
+                slot.Picture.color = !open ? new Color(0.35f, 0.35f, 0.35f) : enough ? Color.white : new Color(0.50f, 0.50f, 0.62f);
+                slot.Frame.color = open && enough && wait <= 0f ? new Color(1f, 0.82f, 0.50f) : new Color(0.50f, 0.46f, 0.42f);
+                slot.Note.text = !open ? "nv " + Ability.Levels[i - 2] : wait > 0f ? Mathf.CeilToInt(wait * ability.Cooldown).ToString() : "";
+                slot.Key.text = touch || !open ? "" : desktopKeys[i];
+            }
+        }
+
         void UpdateTouch()
         {
             bool touch = input.UsingTouch;
-            keys.text = touch || player.Level > 2 ? "" : "Mouse: andar e atacar    Botão direito: " + player.Hero.SkillName + "    R: " + player.Hero.PowerName + "    Espaço: esquiva    Q: frasco    M: diário    B: mochila    C: códice";
+            keys.text = touch || player.Level > 2 ? "" : "Mouse: andar e atacar    Botão direito: " + player.Hero.SkillName + "    R: " + player.Hero.PowerName + "    1 a 4: poderes    Espaço: esquiva    Q: frasco    M: diário    B: mochila";
             for (int i = 0; i < buttons.Length; i++)
             {
                 buttons[i].gameObject.SetActive(touch);
@@ -305,10 +380,12 @@ namespace Zaron
             Ui.Place(rect, Vector2.zero, pixelCenter * scale, Vector2.one * (pixelRadius * 2f * scale));
         }
 
-        static Image CreateGlobe(Transform root, string name, float x, Color color, out Text label)
+        static Image CreateGlobe(Transform root, string name, Color color, out Text label, out RectTransform place)
         {
-            Vector2 anchor = new Vector2(0.5f, 0f);
-            Vector2 position = new Vector2(x, 100f);
+            place = Ui.Image(name + " lugar", root, Color.clear, null).rectTransform;
+            root = place;
+            Vector2 anchor = new Vector2(0.5f, 0.5f);
+            Vector2 position = Vector2.zero;
             Ui.Place(Ui.Image(name + " fundo", root, new Color(0.05f, 0.03f, 0.04f), Ui.Circle).rectTransform, anchor, position, Vector2.one * 166f);
             Image globe = Ui.Image(name, root, color, Ui.Globe);
             Ui.Place(globe.rectTransform, anchor, position, Vector2.one * 166f);

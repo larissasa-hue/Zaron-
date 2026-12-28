@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Zaron
@@ -5,7 +6,7 @@ namespace Zaron
     [RequireComponent(typeof(CharacterController), typeof(PlayerStats))]
     public class PlayerController : MonoBehaviour
     {
-        enum Action { None, Attack, Spin, Cast, Power, Dodge }
+        enum Action { None, Attack, Spin, Cast, Power, Ability, Dash, Breath, Dodge }
 
         [Header("Movimento")]
         public float speed = 6f;
@@ -54,6 +55,13 @@ namespace Zaron
         /// <summary>Ligado durante os efeitos que nascem de um golpe, para um não disparar o outro sem fim.</summary>
         bool echo;
         int strikes, combo;
+
+        // Poderes que se abrem com o nível
+        readonly float[] ready = new float[Ability.Count];
+        int slot;
+        Vector3 dashWay;
+        float dashSpeed, dashTime;
+        readonly HashSet<EnemyAI> trampled = new HashSet<EnemyAI>();
         float skinReady;
         /// <summary>Multiplica a duração e os cortes do Ciclone com o talento.</summary>
         float SpinTime { get { return spinDuration * (stats.Rank(TalentKind.SkillExtra) > 0 ? 1.6f : 1f); } }
@@ -115,11 +123,12 @@ namespace Zaron
             if (input.DodgePressed && action != Action.Dodge && Time.time >= nextDodge) StartDodge(direction);
             else if (input.SkillPressed && free && stats.SpendFury(stats.SkillCost)) StartSkill();
             else if (input.PowerPressed && free && stats.SpendFury(hero.PowerCost)) Begin(Action.Power);
+            else if (input.AbilityPressed >= 0 && free) TryAbility(input.AbilityPressed);
             else if (wantsAttack && action == Action.None) StartAttack();
 
             float pace = speed * stats.SpeedFactor;
             Vector3 velocity = Vector3.zero;
-            actionTime += Time.deltaTime * (action == Action.Dodge ? 1f : stats.HasteFactor);
+            actionTime += Time.deltaTime * (action == Action.Dodge || action == Action.Dash ? 1f : stats.HasteFactor);
             switch (action)
             {
                 case Action.None:
@@ -144,6 +153,20 @@ namespace Zaron
                     rig.Play(Clip.Invoke, actionTime / castDuration);
                     if (hitsDone == 0 && actionTime >= castMoment) CastPower();
                     if (actionTime >= castDuration) End();
+                    break;
+                case Action.Ability:
+                    rig.Play(hero.Ranged ? Clip.CastUp : Clip.Overhead, actionTime / castDuration);
+                    if (hitsDone == 0 && actionTime >= castMoment) CastAbility();
+                    if (actionTime >= castDuration) End();
+                    break;
+                case Action.Dash:
+                    velocity = dashWay * dashSpeed;
+                    Trample();
+                    if (actionTime >= dashTime) EndDash();
+                    break;
+                case Action.Breath:
+                    velocity = direction * (pace * 0.3f);
+                    Breathe();
                     break;
                 case Action.Dodge:
                     velocity = dodgeDirection * dodgeSpeed;
@@ -220,7 +243,7 @@ namespace Zaron
 
         void End()
         {
-            if (action == Action.Dodge) health.Invulnerable = false;
+            if (action == Action.Dodge || action == Action.Dash) health.Invulnerable = false;
             action = Action.None;
             rig.transform.localRotation = Quaternion.identity;
             spinRing.SetActive(false);
@@ -410,6 +433,194 @@ namespace Zaron
             }
         }
 
+        // ---------- poderes que se abrem com o nível ----------
+
+        public bool IsOpen(int index) { return stats.Level >= Ability.Levels[index]; }
+
+        /// <summary>Quanto falta para o poder voltar, de 1 (acabou de usar) a 0 (pronto).</summary>
+        public float Waiting(int index) { return Mathf.Clamp01((ready[index] - Time.time) / Ability.Of(hero.Id, index).Cooldown); }
+
+        void TryAbility(int index)
+        {
+            if (!IsOpen(index))
+            {
+                stats.Warn(Ability.Of(hero.Id, index).Name + " se abre no nível " + Ability.Levels[index] + ".");
+                return;
+            }
+            if (Time.time < ready[index]) return;
+            Ability ability = Ability.Of(hero.Id, index);
+            if (!stats.SpendFury(ability.Cost))
+            {
+                stats.Warn("Falta " + hero.Resource + ".");
+                return;
+            }
+            slot = index;
+            ready[index] = Time.time + ability.Cooldown;
+            Barks.Hero(stats, HeroMoment.Skill, 0.35f);
+            switch (ability.Kind)
+            {
+                case AbilityKind.Charge: StartDash(18f, 0.42f); break;
+                case AbilityKind.WolfLeap: StartDash(20f, 0.36f); break;
+                case AbilityKind.VoidStep: Blink(); break;
+                case AbilityKind.DragonBreath:
+                    Begin(Action.Breath);
+                    FaceAim();
+                    Sound.Play("dragao_ataque", 0.6f);
+                    break;
+                default:
+                    Begin(Action.Ability);
+                    FaceAim();
+                    break;
+            }
+        }
+
+        /// <summary>Vira para o cursor. No toque e sem cursor, vira para o inimigo mais perto.</summary>
+        void FaceAim()
+        {
+            Vector3 way = AimPoint() - transform.position;
+            way.y = 0f;
+            if (way.sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(way);
+        }
+
+        void CastAbility()
+        {
+            hitsDone = 1;
+            Ability ability = Ability.Of(hero.Id, slot);
+            float force = stats.SkillFactor;
+            switch (ability.Kind)
+            {
+                case AbilityKind.Quake:
+                    for (int i = 0; i < 4; i++) FallingSpell.Cast(this, transform.position + transform.forward * (2f + i * 2.4f), Element.Steel, 1.7f + 0.25f * i, 1.7f * force, 0.10f + 0.16f * i);
+                    break;
+                case AbilityKind.IceLance: Pierce(Element.Ice, 12f, 1.3f, 2.2f * force); break;
+                case AbilityKind.SunSpear: Pierce(Element.Holy, 13f, 1.2f, 2.3f * force); break;
+                case AbilityKind.StarRain:
+                    Vector3 center = AimPoint();
+                    for (int i = 0; i < 10; i++)
+                    {
+                        Vector3 spread = Quaternion.Euler(0f, i * 137f, 0f) * Vector3.forward * (i == 0 ? 0f : 1.2f + 0.36f * i);
+                        FallingSpell.Cast(this, center + spread, Element.Holy, 1.9f, 1.25f * force, 0.35f + 0.17f * i);
+                    }
+                    break;
+                case AbilityKind.HolyGround:
+                case AbilityKind.Totem:
+                    Sound.Play(ability.Kind == AbilityKind.Totem ? "impacto" : "luz", 0.8f);
+                    PowerZone.Open(this, stats, ability.Kind, transform.position + transform.forward * (ability.Kind == AbilityKind.Totem ? 1.8f : 0f), force);
+                    break;
+                case AbilityKind.Vortex:
+                case AbilityKind.DeadGate:
+                    Sound.Play(ability.Kind == AbilityKind.Vortex ? "raio" : "ritual", 0.9f);
+                    PowerZone.Open(this, stats, ability.Kind, AimPoint(), force);
+                    break;
+                default:
+                    if (ability.Kind == AbilityKind.DawnShield) stats.StartDawn();
+                    Sound.Play(hero.Id == HeroId.Mage ? "raio" : hero.Id == HeroId.Priestess ? "luz" : hero.Id == HeroId.Shaman ? "fantasma" : "golpe3", 0.8f);
+                    PowerZone.Open(this, stats, ability.Kind, transform.position, force);
+                    break;
+            }
+        }
+
+        /// <summary>Raio que atravessa todos em linha reta.</summary>
+        void Pierce(Element element, float length, float width, float power)
+        {
+            Sound.Play(element == Element.Ice ? "gelo" : "luz", 0.8f);
+            for (float at = 0.8f; at < length; at += 0.45f) Effects.Trail(transform.position + transform.forward * at + Vector3.up * 1.1f, element, 1.5f - 0.6f * at / length);
+            Effects.Burst(transform.position + transform.forward * length + Vector3.up, element, 1.6f);
+            foreach (EnemyAI enemy in EnemyAI.Snapshot())
+            {
+                Vector3 offset = FlatOffset(enemy);
+                float along = Vector3.Dot(offset, transform.forward);
+                if (along < 0f || along > length + enemy.Radius) continue;
+                if ((offset - transform.forward * along).magnitude > width + enemy.Radius) continue;
+                Strike(enemy, power, element, transform.forward);
+                if (element == Element.Ice) enemy.Chill(2.8f);
+            }
+            view.Shake(0.25f);
+        }
+
+        void StartDash(float rate, float time)
+        {
+            Begin(Action.Dash);
+            FaceAim();
+            dashWay = transform.forward;
+            dashSpeed = rate;
+            dashTime = time;
+            trampled.Clear();
+            health.Invulnerable = true;
+            Sound.Play(hero.Id == HeroId.Shaman ? "fantasma" : "golpe3", 0.8f);
+            Effects.Dust(transform.position, 1f, 10);
+        }
+
+        void Trample()
+        {
+            rig.Play(hero.Id == HeroId.Warrior ? Clip.Dodge : Clip.Slash, actionTime / dashTime);
+            Element element = hero.Id == HeroId.Warrior ? Element.Fire : Element.Spirit;
+            Effects.Trail(transform.position + Vector3.up * 0.8f, element, 1.3f);
+            foreach (EnemyAI enemy in EnemyAI.Snapshot())
+            {
+                Vector3 offset = FlatOffset(enemy);
+                if (trampled.Contains(enemy) || offset.magnitude > 1.7f + enemy.Radius) continue;
+                trampled.Add(enemy);
+                Strike(enemy, 1.7f * stats.SkillFactor, hero.Id == HeroId.Warrior ? Element.Steel : Element.Spirit, offset.normalized);
+                enemy.Stun(0.9f);
+                if (hero.Id == HeroId.Shaman) stats.Heal(0.04f);
+            }
+        }
+
+        void EndDash()
+        {
+            End();
+            if (hero.Id != HeroId.Warrior) return;
+            Effects.Dust(transform.position, 2.6f, 16);
+            Sound.Play("impacto", 0.7f);
+            view.Shake(0.35f);
+            Blast(transform.position + transform.forward, 2.6f, 1.2f * stats.SkillFactor, Element.Steel);
+        }
+
+        /// <summary>Passo do Vazio. Usa a colisão normal: não atravessa paredes.</summary>
+        void Blink()
+        {
+            Vector3 point;
+            Vector3 way = transform.forward * 7f;
+            if (!input.UsingTouch && view.GroundPoint(input.PointerPosition, out point)) way = point - transform.position;
+            else if (input.Move.sqrMagnitude > 0.01f) way = view.Flatten(input.Move).normalized * 7f;
+            way.y = 0f;
+            way = Vector3.ClampMagnitude(way, 9f);
+            VoidBurst();
+            for (int i = 0; i < 12; i++) body.Move(way / 12f);
+            if (way.sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(way);
+            VoidBurst();
+            Sound.Play("portal", 0.7f);
+            End();
+        }
+
+        void VoidBurst()
+        {
+            Effects.Burst(transform.position + Vector3.up * 0.8f, Element.Lightning, 2.8f);
+            Blast(transform.position, 2.9f, 1.3f * stats.SkillFactor, Element.Lightning);
+        }
+
+        void Breathe()
+        {
+            const float length = 6.5f, time = 1.9f;
+            rig.Play(Clip.Invoke, 0.55f);
+            Vector3 mouth = transform.position + Vector3.up * 1.4f;
+            for (int i = 0; i < 3; i++)
+            {
+                Vector3 way = Quaternion.Euler(0f, Random.Range(-28f, 28f), 0f) * transform.forward;
+                float reach = Random.Range(0.8f, length);
+                Effects.Trail(mouth + way * reach + Vector3.down * (0.8f * reach / length), Element.Fire, 0.5f + 1.3f * reach / length);
+            }
+            if (actionTime >= 0.24f * (hitsDone + 1))
+            {
+                hitsDone++;
+                FaceAim();
+                Swing(length, 62f, 0.62f * stats.SkillFactor, Element.Fire);
+                Sound.Play("fogo", 0.4f);
+            }
+            if (actionTime >= time) End();
+        }
+
         /// <summary>Onde a magia em área cai: no cursor, se houver inimigo perto dele; senão, no alvo mais próximo.</summary>
         Vector3 AimPoint()
         {
@@ -425,7 +636,7 @@ namespace Zaron
         }
 
         /// <summary>Golpe de espada em arco. Devolve quantos inimigos acertou.</summary>
-        int Swing(float range, float arc, float power)
+        int Swing(float range, float arc, float power, Element element = Element.Steel)
         {
             int hits = 0;
             foreach (EnemyAI enemy in EnemyAI.Snapshot())
@@ -433,7 +644,7 @@ namespace Zaron
                 Vector3 offset = FlatOffset(enemy);
                 if (offset.magnitude > range + enemy.Radius) continue;
                 if (Vector3.Angle(transform.forward, offset) > arc * 0.5f) continue;
-                Strike(enemy, power, Element.Steel, offset.normalized);
+                Strike(enemy, power, element, offset.normalized);
                 hits++;
             }
             if (hits > 0) view.Shake(0.1f);

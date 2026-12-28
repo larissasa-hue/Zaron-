@@ -25,4 +25,4 @@ def frame(name, W, H, rim, corner, plain=False, gray=False):
     if plain and not gray: bg = bg * np.array([1.5, 1.25, 1.15]) * (1.25 - .55 * (y / H))[..., None]
     C = np.where(metal[..., None], M, bg); a = al if not plain or gray else np.where(d < rim, 1, .97) * al
     Image.fromarray((np.clip(np.dstack([C, a]), 0, 1) * 255 + .5).astype(np.uint8)).save(f'{OUT}/{name}.png'); print(name, W, H)
-frame('Moldura', 1024, 768, 13, 30); frame('Botao', 256, 128, 8, 11, True); frame('Quadro', 256, 256, 9, 9, True, True)
+frame('Moldura', 1024, 1024, 13, 30); frame('Botao', 256, 128, 8, 11, True); frame('Quadro', 256, 256, 9, 9, True, True)

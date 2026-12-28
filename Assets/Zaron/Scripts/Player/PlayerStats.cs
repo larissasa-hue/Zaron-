@@ -173,6 +173,7 @@ namespace Zaron
                 if (StoneElixirActive) open *= 0.7f;
                 if (RiteActive) open *= 0.75f;
                 if (Time.time < shoutUntil) open *= 0.65f;
+                if (Time.time < dawnUntil) return Mathf.Min(0.85f, 1f - open * 0.4f);
                 return Mathf.Min(0.7f, 1f - open);
             }
         }
@@ -184,7 +185,7 @@ namespace Zaron
 
         Health health;
         Hud hud;
-        float nextPotion, powerUntil, stoneUntil, riteUntil, shoutUntil, blessUntil, breathReady, sapTimer, luckUntil, warUntil;
+        float nextPotion, powerUntil, stoneUntil, riteUntil, shoutUntil, blessUntil, breathReady, sapTimer, luckUntil, warUntil, dawnUntil;
         bool saved;
 
         void Awake()
@@ -389,6 +390,10 @@ namespace Zaron
                 Effects.Pillar(transform.position, Element.Holy, 1f);
                 hud.Loot("+1 ponto de talento. Gaste no Diário, na aba HERÓI.", new Color(0.55f, 0.85f, 1f));
                 if (Title != before) Effects.Burst(transform.position + Vector3.up, Element.Holy, 4f);
+                for (int slot = 0; slot < Ability.Count; slot++)
+                {
+                    if (Ability.Levels[slot] == Level) hud.Loot("Novo poder: " + Ability.Of(Hero.Id, slot).Name + ". " + Ability.Of(Hero.Id, slot).Text, new Color(1f, 0.78f, 0.38f));
+                }
                 hud.Announce(Title != before ? "EVOLUÇÃO: " + Title.ToUpper() : "NÍVEL " + Level, new Color(1f, 0.8f, 0.35f));
             }
         }
@@ -679,6 +684,7 @@ namespace Zaron
         }
 
         public void StartRite() { riteUntil = Time.time + 12f; }
+        public void StartDawn() { dawnUntil = Time.time + 6f; }
         public void StartShout() { shoutUntil = Time.time + 8f; }
 
         public void StartBlessing()

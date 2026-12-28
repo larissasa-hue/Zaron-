@@ -78,7 +78,9 @@ namespace Zaron
 
         void Awake()
         {
-            Application.targetFrameRate = 60;
+            // No computador, acompanha o monitor; no celular, 60 quadros.
+            Application.targetFrameRate = Desktop.Here ? -1 : 60;
+            if (Desktop.Here) QualitySettings.vSyncCount = 1;
             Time.timeScale = 1f;
             Ui.Modal = null;
             input = gameObject.AddComponent<GameInput>();

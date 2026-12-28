@@ -87,6 +87,8 @@ namespace Zaron
             logo.color = Ui.Gold;
             Ui.Text("Subtítulo", root, 26, top, new Vector2(0f, -124f), new Vector2(900f, 40f), TextAnchor.MiddleCenter).text = "ESCOLHA SEU PERSONAGEM";
 
+            if (Desktop.Here) Ui.AddButton("SAIR", root, new Vector2(1f, 1f), new Vector2(-110f, -50f), new Vector2(160f, 56f), 22, Desktop.Quit);
+
             RectTransform panel = Ui.Panel("Ficha", root, bottom, new Vector2(0f, 158f), new Vector2(1240f, 284f));
             Vector2 left = new Vector2(0f, 1f);
             title = Ui.Text("Nome", panel, 38, left, new Vector2(446f, -44f), new Vector2(830f, 46f), TextAnchor.UpperLeft);

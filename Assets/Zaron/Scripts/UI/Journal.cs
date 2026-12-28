@@ -163,8 +163,8 @@ namespace Zaron
             else if (tab == "BAÚ") labels = new[] { "GUARDAR", "RETIRAR" };
             else if (tab == "MOCHILA") labels = new[] { "EQUIPAMENTO", "OBJETOS MÍSTICOS" };
             else if (tab == "CÓDICE") labels = Pages;
-            else if (tab == "HERÓI") labels = new[] { "HERÓI", Talent.PathOf(player.Hero.Id, 0), Talent.PathOf(player.Hero.Id, 1), Talent.PathOf(player.Hero.Id, 2) };
-            float step = labels.Length > 4 ? 138f : 240f;
+            else if (tab == "HERÓI") labels = new[] { "HERÓI", "PODERES", Talent.PathOf(player.Hero.Id, 0), Talent.PathOf(player.Hero.Id, 1), Talent.PathOf(player.Hero.Id, 2) };
+            float step = Mathf.Min(240f, 1242f / Mathf.Max(1, labels.Length));
             for (int i = 0; i < modes.Length; i++)
             {
                 string label = i < labels.Length ? labels[i] : null;
@@ -173,7 +173,7 @@ namespace Zaron
                 if (label == null) continue;
                 Ui.Place(box, new Vector2(0.5f, 1f), new Vector2((i - (labels.Length - 1) * 0.5f) * step, -166f), new Vector2(step - 8f, 54f));
                 modes[i].text = label;
-                modes[i].fontSize = labels.Length > 4 ? 14 : 17;
+                modes[i].fontSize = step < 200f ? 14 : 17;
                 modes[i].color = i == mode ? Ui.Gold : Ui.Dim;
             }
         }
@@ -308,7 +308,7 @@ namespace Zaron
                 Add(Catalog.Mystics[i].Name + " (" + player.Mystics[i] + ")", Catalog.Mystics[i].Effect, ready ? "NO ATALHO" : "PÔR NO ATALHO", pick);
             }
             if (entries.Count == 0) Add("Nenhum objeto místico", "Compre na tenda dos objetos místicos ou procure nos baús das regiões.", null, null);
-            note.text = "O objeto do atalho aparece no canto de baixo da tela. No teclado, use a tecla 3.";
+            note.text = "O objeto do atalho aparece no canto de baixo da tela. No teclado, use a tecla V.";
         }
 
         /// <summary>Destinos da caravana ou do voo.</summary>
@@ -602,7 +602,8 @@ namespace Zaron
         {
             if (mode > 0)
             {
-                ShowTalents(mode - 1);
+                if (mode == 1) ShowPowers();
+                else ShowTalents(mode - 2);
                 return;
             }
             if (player.FreePoints > 0) note.text = "Você tem " + player.FreePoints + (player.FreePoints == 1 ? " ponto" : " pontos") + " de talento para gastar nos caminhos acima.";
@@ -618,7 +619,30 @@ namespace Zaron
             Add(hero.SkillName + " e " + hero.PowerName, hero.SkillText + " Custa " + Mathf.RoundToInt(player.SkillCost) + " de " + hero.Resource + ".\n" + hero.PowerText + " Custa " + hero.PowerCost + " de " + hero.Resource + ".", null, null);
             Add("Equipamento", "Arma: " + Describe(player.Weapon) + "     Armadura: " + Describe(player.Armor) + "\nRoupa: " + Describe(player.Cloth) + "     Artefato: " + Describe(player.Relic), null, null);
             Add("Som: " + new[] { "ligado", "sem música", "desligado" }[Sound.Mode], "Alterna entre tudo ligado, só efeitos e silêncio.", "MUDAR", Sound.NextMode);
+            if (Desktop.Here)
+            {
+                Add("Tela: " + (Desktop.Full ? "cheia" : "janela"), "Alterna entre tela cheia e janela. Também na tecla F11.", "MUDAR", Desktop.ToggleScreen);
+                Add("Qualidade: " + Desktop.QualityName, "Se o jogo engasgar, escolha a leve. Muda sombras, luzes e serrilhado.", "MUDAR", Desktop.NextQuality);
+            }
             Add("Trocar de personagem", "Volta à tela inicial. O progresso fica salvo, e cada classe tem o seu.", "TROCAR", game.ChooseAgain);
+            if (Desktop.Here) Add("Sair do jogo", "Salva e fecha.", "SAIR", delegate { game.SaveNow(); Desktop.Quit(); });
+        }
+
+        void ShowPowers()
+        {
+            HeroClass hero = player.Hero;
+            string[] keys = { "botão direito ou E", "R", "1", "2", "3", "4" };
+            for (int i = 0; i < keys.Length; i++)
+            {
+                Ability ability = i < 2 ? null : Ability.Of(hero.Id, i - 2);
+                bool open = ability == null || player.Level >= Ability.Levels[i - 2];
+                string name = i == 0 ? hero.SkillName : i == 1 ? hero.PowerName : ability.Name;
+                string text = i == 0 ? hero.SkillText : i == 1 ? hero.PowerText : ability.Text;
+                float cost = i == 0 ? player.SkillCost : i == 1 ? hero.PowerCost : ability.Cost;
+                Add(name + (open ? "" : "     abre no nível " + Ability.Levels[i - 2]), text + "\nCusta " + Mathf.RoundToInt(cost) + " de " + hero.Resource + (ability == null ? "." : ". Volta em " + ability.Cooldown + " segundos.") + "     No teclado: " + keys[i] + ".", null, null, open ? Ui.Gold : Ui.Dim);
+                entries[entries.Count - 1].Icon = Icons.Power(Ability.IconOf(hero.Id, i));
+            }
+            note.text = "Os poderes ficam na barra de baixo da tela. O dano deles cresce com o primeiro talento da classe.";
         }
 
         static string Describe(Item item)
