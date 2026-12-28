@@ -375,7 +375,7 @@ namespace Zaron
         /// <summary>Gelo: para os pequenos e deixa os grandes lentos.</summary>
         public void Chill(float seconds)
         {
-            if (IsDead) return;
+            if (IsDead || state == State.Yield) return;
             chilled = true;
             chillUntil = Time.time + seconds;
             rig.Flash(FrostColor, true);
@@ -384,14 +384,14 @@ namespace Zaron
         /// <summary>Puxado por um poder. Chefes não saem do lugar, e os grandes vão devagar.</summary>
         public void Drag(Vector3 step)
         {
-            if (IsDead || Kind.Boss || Kind.Straw || state == State.Rise) return;
+            if (IsDead || Kind.Boss || Kind.Straw || state == State.Rise || state == State.Yield) return;
             body.Move(step * (Kind.SlamRadius > 0f ? 0.4f : 1f));
         }
 
         /// <summary>Atordoa por mais tempo e cancela o golpe, menos no chefe.</summary>
         public void Stun(float seconds)
         {
-            if (IsDead || Kind.Boss || state == State.Rise) return;
+            if (IsDead || Kind.Boss || state == State.Rise || state == State.Yield) return;
             staggerTime = seconds;
             Enter(State.Stagger);
             rig.Flash(HurtColor, false);
