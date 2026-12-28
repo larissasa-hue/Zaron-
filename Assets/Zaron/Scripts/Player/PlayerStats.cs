@@ -751,6 +751,15 @@ namespace Zaron
             else StoneElixirs++;
         }
 
+        /// <summary>Completa o que falta para pagar uma receita.</summary>
+        public void Provide(Recipe price)
+        {
+            Gold = Mathf.Max(Gold, price.Gold);
+            Herbs = Mathf.Max(Herbs, price.Herbs);
+            Shards = Mathf.Max(Shards, price.Shards);
+            for (int i = 0; i < Materials.Length; i++) Materials[i] = Mathf.Max(Materials[i], price.Materials[i]);
+        }
+
         public void AddFury(float amount)
         {
             Fury = Mathf.Clamp(Fury + amount, 0f, MaxFury);

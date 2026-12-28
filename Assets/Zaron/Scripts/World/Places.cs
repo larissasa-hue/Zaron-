@@ -175,6 +175,13 @@ namespace Zaron
             Stall(world, "TendaPocoes", new Vector3(-2.6f, 0f, 9.4f), 12f, "Alquimista", Color.white, 1, open);
             Villager(world, "Ferreiro", new Vector3(5f, 0f, -2f), new Color(0.62f, 0.68f, 0.85f), snow ? "Falar com Ilva, a cronista" : realm ? "Falar com Teodric, o cronista" : "Falar com Aurel, o cronista", "FALA:CRONISTA", open);
 
+            Villager(world, "Mestra", MentorSpot, Color.white, "Falar com Odra, a mestra", "FALA:MESTRA", open);
+            // Pátio de treino: suporte de armas, barris e o banco dela.
+            Prop(world, "CasaArmas", new Vector3(-10.4f, 0f, 2.9f), 195f, new Vector3(1.7f, 1.6f, 0.6f));
+            Prop(world, "CasaLanterna", new Vector3(-7.6f, 0f, 0.9f), 30f, new Vector3(0.4f, 1.8f, 0.4f));
+            Lamp(world, new Vector3(-7.4f, 1.7f, 0.7f), new Color(1f, 0.70f, 0.38f), 8f, 1.6f);
+            Lamp(world, MentorSpot + new Vector3(-0.5f, 1.7f, -0.6f), new Color(1f, 0.70f, 0.36f), 5.5f, 1.3f);
+
             Vector3 portal = new Vector3(-7.4f, 0f, 9.2f);
             Prop(world, "Portal", portal, -25f, new Vector3(4f, 4f, 0.8f));
             Lamp(world, portal + new Vector3(0.6f, 2f, -1.4f), new Color(0.35f, 0.6f, 1f), 8f, 1.8f);
@@ -632,6 +639,9 @@ namespace Zaron
             light.range = range;
             light.intensity = intensity;
         }
+
+        /// <summary>Onde fica Odra, a mestra, em todas as cidades.</summary>
+        public static readonly Vector3 MentorSpot = new Vector3(-3.4f, 0f, 1.4f);
 
         static void Villager(Transform world, string model, Vector3 position, Color tint, string label, string tab, System.Action<string> open)
         {

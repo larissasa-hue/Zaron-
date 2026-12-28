@@ -60,6 +60,9 @@ namespace Zaron
         public bool[] BossDown = new bool[0], BossMet = new bool[0];
         public bool TameDragon, FatePending;
 
+        /// <summary>Aula atual com Odra. -1: nunca teve.</summary>
+        public int Lesson = Tutor.Never;
+
         // Missões
         public int Chapter, StoryProgress, ContractsDone, LastContract = -1;
         public List<int> Reached = new List<int>();

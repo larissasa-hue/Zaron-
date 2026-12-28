@@ -121,8 +121,16 @@ namespace Zaron
 
             bool free = action == Action.None || action == Action.Attack;
             if (input.DodgePressed && action != Action.Dodge && Time.time >= nextDodge) StartDodge(direction);
-            else if (input.SkillPressed && free && stats.SpendFury(stats.SkillCost)) StartSkill();
-            else if (input.PowerPressed && free && stats.SpendFury(hero.PowerCost)) Begin(Action.Power);
+            else if (input.SkillPressed && free && stats.SpendFury(stats.SkillCost))
+            {
+                Skills++;
+                StartSkill();
+            }
+            else if (input.PowerPressed && free && stats.SpendFury(hero.PowerCost))
+            {
+                Powers++;
+                Begin(Action.Power);
+            }
             else if (input.AbilityPressed >= 0 && free) TryAbility(input.AbilityPressed);
             else if (wantsAttack && action == Action.None) StartAttack();
 
@@ -250,8 +258,12 @@ namespace Zaron
             slashTrail.SetActive(false);
         }
 
+        /// <summary>Quantas vezes usou cada coisa. Odra zera e confere nas aulas.</summary>
+        public int Skills, Powers, Dodges;
+
         void StartDodge(Vector3 direction)
         {
+            Dodges++;
             Begin(Action.Dodge);
             dodgeDirection = direction.sqrMagnitude > 0.01f ? direction.normalized : transform.forward;
             transform.rotation = Quaternion.LookRotation(dodgeDirection);

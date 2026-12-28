@@ -50,6 +50,9 @@ namespace Zaron
             if (!IsDead) Current = Mathf.Min(max, Current + Mathf.Max(0, amount));
         }
 
+        /// <summary>Tira vida sem ser golpe: não conta armadura e nunca mata.</summary>
+        public void Lose(int amount) { if (!IsDead) Current = Mathf.Max(1, Current - amount); }
+
         /// <summary>Devolve true se o golpe realmente causou dano.</summary>
         public bool TakeDamage(int amount)
         {

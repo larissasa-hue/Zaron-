@@ -35,6 +35,7 @@ RPG de ação 3D de fantasia sombria para computador (Windows), Android e iOS, f
 ## Como funciona
 
 - **Personagens:** Mago, Sacerdotisa, Xamã (masculino e feminino) e Guerreiro. Evoluem de título nos níveis 5, 10 e 15.
+- **Aprender a jogar:** Odra, a mestra, recebe quem começa um jogo novo e dá 15 aulas curtas: andar, atacar, magias, esquiva, cura, mochila, forja, alquimia, viagem, primeira horda, recompensas, talentos, casa, construção e feras. Cada aula só passa quando o jogador faz. Dá para recusar, pular ou voltar depois; ela fica na praça de todas as cidades e tira dúvidas (`World/Tutor.cs`).
 - **Lugares:** cidades de Valdréa, Nevhara e Azhkar (o reino dos dragões); Catedral de Orvhal, Bosque de Brumeth, Brejo de Lamúria, Dunas de Sael, Garganta de Karduun e Ninho de Vhalgaroth.
 - **Viagens:** portal pelo mapa, a pé pelas placas azuis, caravana com encontros na estrada, Pedra do Retorno e voo de dragão (se ele for poupado).
 - **Chefes:** Vharok, Bramorn, Ysmera, Nehrez, Karduun e o dragão Vhalgaroth, a cada cinco hordas da região. Cada um abre novos caminhos no mapa.

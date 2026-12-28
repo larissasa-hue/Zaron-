@@ -44,6 +44,7 @@ namespace Zaron
         Hud hud;
         Journal journal;
         TalkBox talk;
+        Tutor tutor;
         Region lastCity;
         float fateAt = -1f;
         /// <summary>O dragão foi vencido e ainda espera a escolha do jogador.</summary>
@@ -124,8 +125,12 @@ namespace Zaron
             talk = new GameObject("Conversas").AddComponent<TalkBox>();
             talk.Setup();
             Barks.Screen = hud;
+            tutor = new GameObject("Odra").AddComponent<Tutor>();
+            tutor.Setup(this, input, player, stats, hud, journal, talk, saved != null ? saved.Lesson : Tutor.Never);
             hud.Announce(Region.Name.ToUpper(), Ui.Gold);
             Save();
+            // Quem fechou o jogo antes de responder é recebido de novo.
+            if (tutor.Step == Tutor.Never && stats.Level == 1 && Kills == 0) tutor.Welcome();
         }
 
         // ---------- jogo salvo ----------
@@ -157,6 +162,7 @@ namespace Zaron
             Quests.Save(data);
             data.City = (int)lastCity.Id;
             data.Kills = Kills;
+            data.Lesson = tutor.Step;
             data.CountBest = TrialBest;
             data.Deepest = DeepestLayer;
             data.HomeSpots.AddRange(Home.Placed.Keys);
@@ -242,6 +248,7 @@ namespace Zaron
                 // Depois de um chefe há tempo para recolher tudo e viajar.
                 nextWaveAt = Time.time + (Wave % BossEvery == 0 ? 14f : timeBetweenWaves);
                 Quests.Report(Goal.Wave, Wave);
+                tutor.WaveWon();
                 stats.AddBuilding(4 + Mathf.Min(Wave, 6), 3 + Mathf.Min(Wave, 6) / 2);
                 MaybeRift();
                 EventWaveDone();
@@ -276,7 +283,7 @@ namespace Zaron
         {
             if (stats.IsDead) return;
             if (AtHome) { Travel(lastCity); return; }
-            if (Boss != null || InTrial || InRift || EnemyAI.Nearest(player.transform.position, 40f) != null)
+            if (Boss != null || InTrial || InRift || !Region.City && EnemyAI.Nearest(player.transform.position, 40f) != null)
             {
                 stats.Warn("Só dá para ir para casa sem inimigos por perto.");
                 return;
@@ -626,6 +633,7 @@ namespace Zaron
         {
             Talk line;
             if (who == "CRONISTA") line = Dialogues.Chronicler(this);
+            else if (who == "MESTRA") line = tutor.Conversation();
             else if (who == "BARDO") line = Dialogues.Bard(this);
             else if (who == "CARAVANA") line = Dialogues.Caravan(this);
             else if (who == "DRAGÃO") line = Dialogues.Mount(this);
@@ -1098,6 +1106,9 @@ namespace Zaron
             return enemy;
         }
 
+        /// <summary>Boneco de treino das aulas de Odra.</summary>
+        public void PlaceDummy(Vector3 position) { SpawnAt(EnemyKind.Dummy, position, EliteTrait.None); }
+
         /// <summary>Reforço chamado por um chefe.</summary>
         void CallHelp(Vector3 around)
         {
@@ -1126,6 +1137,11 @@ namespace Zaron
 
         void OnEnemyKilled(EnemyAI enemy)
         {
+            if (enemy.Kind == EnemyKind.Dummy)
+            {
+                tutor.DummyDown();
+                return;
+            }
             Kills++;
             EnemyKind kind = enemy.Kind;
             int slain;

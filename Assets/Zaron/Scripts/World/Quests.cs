@@ -95,6 +95,9 @@ namespace Zaron
             if (reached.Contains(story[chapter].Goal)) story[chapter].Progress = story[chapter].Target;
         }
 
+        /// <summary>Recompensas já recebidas.</summary>
+        public int Claimed { get { return chapter + contractsDone; } }
+
         public bool AnyReady
         {
             get

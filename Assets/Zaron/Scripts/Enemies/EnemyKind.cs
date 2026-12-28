@@ -25,6 +25,8 @@ namespace Zaron
         public float SlamRadius;
         public bool Boss;
         public bool Winged;
+        /// <summary>Boneco de treino: apanha, cai e mais nada.</summary>
+        public bool Straw;
         public Color Tint = Color.white;
         /// <summary>Golpe especial e troféu, só para chefes.</summary>
         public BossPower Power;
@@ -185,6 +187,11 @@ namespace Zaron
             Model = "Dragao", Style = RigStyle.Dragon, AttackRange = 4.6f, Windup = 1.05f, Recover = 1.05f, SlamRadius = 5.4f, Boss = true,
             ItemChance = 1f, Luck = 5f, Power = BossPower.Breath, Index = 5, Trophy = "Escama Chorada", DeathText = "O CÉU FICOU EM SILÊNCIO", Voice = "dragao",
             Text = "O mais velho dos dragões. Viu os deuses caírem e chora por eles. O fogo dele corre em linha reta: saia para o lado."
+        };
+
+        public static readonly EnemyKind Dummy = new EnemyKind
+        {
+            Name = "Boneco de treino", Health = 46, Damage = 0, Xp = 0, Speed = 0f, Model = "Boneco", Style = RigStyle.Hollow, Straw = true
         };
 
         // ----- Submundo

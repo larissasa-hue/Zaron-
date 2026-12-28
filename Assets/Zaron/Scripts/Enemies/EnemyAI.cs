@@ -105,7 +105,7 @@ namespace Zaron
             figure = visual.transform;
             Enter(State.Rise);
             figure.localPosition = Vector3.down * 2f;
-            if (kind.Boss || UnityEngine.Random.value < 0.4f) Growl(kind.Boss ? 1f : 0.55f);
+            if (!kind.Straw && (kind.Boss || UnityEngine.Random.value < 0.4f)) Growl(kind.Boss ? 1f : 0.55f);
 
             if (!kind.Boss) // a vida do chefe aparece no topo da tela
             {
@@ -203,7 +203,7 @@ namespace Zaron
                     break;
 
                 case State.Chase:
-                    if (target.IsDead) break;
+                    if (target.IsDead || Kind.Straw) break;
                     Face(toPlayer);
                     if (distance <= Kind.AttackRange) StartWindup();
                     else velocity = (toPlayer / distance + Separation()).normalized * Kind.Speed;
@@ -344,7 +344,8 @@ namespace Zaron
             if (critical) Sound.PlayAt("critico", transform.position, 0.7f);
             else Sound.PlayAnyAt("acerto", 3, transform.position, 0.6f);
             Vector3 wound = transform.position + Vector3.up * (1.2f * Kind.Scale) - direction * Radius;
-            if (element == Element.Steel) Effects.Blood(wound, direction, critical ? 1.6f : 1f);
+            if (Kind.Straw) Effects.Sparks(wound, new Color(0.9f, 0.68f, 0.30f, 1f), 12);
+            else if (element == Element.Steel) Effects.Blood(wound, direction, critical ? 1.6f : 1f);
             else Effects.Trail(wound, element, 0.8f * Kind.Scale);
             Effects.Sparks(wound, critical ? new Color(1.6f, 0.8f, 0.2f, 1f) : new Color(1.1f, 0.7f, 0.4f, 0.8f), critical ? 9 : 4);
             if (state != State.Windup) rig.Flash(HurtColor, false);
@@ -365,7 +366,7 @@ namespace Zaron
 
             // Grandes não recuam. Golpe já anunciado não é interrompido: é preciso esquivar.
             if (Kind.SlamRadius > 0f || state == State.Windup || state == State.Rise) return;
-            push = direction * 6f;
+            if (!Kind.Straw) push = direction * 6f;
             staggerTime = StaggerTime;
             Enter(State.Stagger);
             rig.Flash(HurtColor, false);
@@ -383,7 +384,7 @@ namespace Zaron
         /// <summary>Puxado por um poder. Chefes não saem do lugar, e os grandes vão devagar.</summary>
         public void Drag(Vector3 step)
         {
-            if (IsDead || Kind.Boss || state == State.Rise) return;
+            if (IsDead || Kind.Boss || Kind.Straw || state == State.Rise) return;
             body.Move(step * (Kind.SlamRadius > 0f ? 0.4f : 1f));
         }
 
@@ -400,6 +401,14 @@ namespace Zaron
         {
             alive.Remove(this);
             body.enabled = false;
+            if (Kind.Straw)
+            {
+                Sound.PlayAt("impacto", transform.position, 0.6f);
+                Effects.Dust(transform.position, 1f, 14);
+                Enter(State.Dead);
+                if (Killed != null) Killed(this);
+                return;
+            }
             Sound.PlayAt(Kind.Voice == "chefe" ? "chefe" : Kind.Voice == "dragao" ? "dragao_choro" : Kind.Voice == "sombra" ? "fantasma" : Kind.Voice == "fera" ? "fera_feliz" : Kind.Voice + "_morte", transform.position, Kind.Boss ? 1f : 0.6f);
             Enter(State.Dead);
             push = blow * (heavyBlow ? 9f : 5f) / Kind.Scale;
