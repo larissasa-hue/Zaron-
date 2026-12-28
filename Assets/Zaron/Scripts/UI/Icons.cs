@@ -17,6 +17,14 @@ namespace Zaron
 
         public static Sprite Of(Item item) { return Find(item.Base.Name); }
 
+        /// <summary>Modelo 3D do equipamento, feito por Tools/Arte/itens3d.py na mesma ordem das imagens.</summary>
+        public static string ModelOf(Item item)
+        {
+            if (names == null) Learn();
+            foreach (KeyValuePair<string, int> entry in names) if (entry.Key == item.Base.Name) return "Item" + entry.Value.ToString("00");
+            return "Item00";
+        }
+
         /// <summary>Acha a imagem pelo nome que aparece no título. Null quando não há.</summary>
         public static Sprite Find(string title)
         {

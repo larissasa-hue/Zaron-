@@ -89,17 +89,17 @@ namespace Zaron
 
             RectTransform panel = Ui.Panel("Ficha", root, bottom, new Vector2(0f, 158f), new Vector2(1240f, 284f));
             Vector2 left = new Vector2(0f, 1f);
-            title = Ui.Text("Nome", panel, 38, left, new Vector2(420f, -36f), new Vector2(790f, 46f), TextAnchor.UpperLeft);
+            title = Ui.Text("Nome", panel, 38, left, new Vector2(446f, -44f), new Vector2(830f, 46f), TextAnchor.UpperLeft);
             title.color = Ui.Gold;
-            text = Ui.Text("Descrição", panel, 22, left, new Vector2(420f, -92f), new Vector2(790f, 56f), TextAnchor.UpperLeft);
-            skills = Ui.Text("Habilidades", panel, 21, left, new Vector2(420f, -164f), new Vector2(790f, 84f), TextAnchor.UpperLeft);
+            text = Ui.Text("Descrição", panel, 21, left, new Vector2(446f, -96f), new Vector2(830f, 56f), TextAnchor.UpperLeft);
+            skills = Ui.Text("Habilidades", panel, 19, left, new Vector2(446f, -158f), new Vector2(830f, 84f), TextAnchor.UpperLeft);
             skills.color = new Color(0.78f, 0.74f, 0.66f);
 
             names = new Text[HeroClass.All.Length];
             for (int i = 0; i < names.Length; i++)
             {
                 int index = i;
-                names[i] = Ui.AddButton(HeroClass.All[i].Name, panel, new Vector2(0f, 0f), new Vector2(118f + i * 204f, 36f), new Vector2(196f, 50f), 21, delegate { Select(index); });
+                names[i] = Ui.AddButton(HeroClass.All[i].Name, panel, new Vector2(0f, 0f), new Vector2(128f + i * 204f, 42f), new Vector2(196f, 50f), 21, delegate { Select(index); });
             }
             version = Ui.AddButton("", panel, new Vector2(1f, 0.5f), new Vector2(-190f, 78f), new Vector2(330f, 62f), 23, ChangeVersion);
             start = Ui.AddButton("COMEÇAR", panel, new Vector2(1f, 0.5f), new Vector2(-190f, -36f), new Vector2(330f, 110f), 36, Confirm);

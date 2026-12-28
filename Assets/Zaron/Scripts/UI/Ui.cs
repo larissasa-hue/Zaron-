@@ -23,7 +23,8 @@ namespace Zaron
 
         static readonly List<Button> buttons = new List<Button>();
         static Sprite circle, globe, ring, edges, glow, map;
-        static Font font;
+        static Sprite window, button, slot;
+        static Font heading, body;
 
         /// <summary>Janela aberta. Só os botões dentro dela respondem.</summary>
         public static Transform Modal { get; set; }
@@ -34,6 +35,30 @@ namespace Zaron
         public static Sprite Edges { get { return edges != null ? edges : edges = Draw(Shape.Edges); } }
 
         public static Sprite Glow { get { return glow != null ? glow : glow = Draw(Shape.Glow); } }
+
+        /// <summary>Moldura da janela, do botão e do quadro da mochila. Os cantos não esticam.</summary>
+        static Sprite Window { get { return window != null ? window : window = Cut("Moldura", 72f); } }
+        static Sprite Button_ { get { return button != null ? button : button = Cut("Botao", 24f); } }
+        public static Sprite Slot { get { return slot != null ? slot : slot = Cut("Quadro", 24f); } }
+
+        /// <summary>Letra dos títulos e botões.</summary>
+        public static Font Heading { get { return heading != null ? heading : heading = Resources.Load<Font>("Zaron/Fontes/Titulo"); } }
+        public static Font Body { get { return body != null ? body : body = Resources.Load<Font>("Zaron/Fontes/Texto"); } }
+
+        // Dois pontos da imagem por unidade da tela: continua nítido em telas de alta resolução.
+        static Sprite Cut(string name, float border)
+        {
+            Texture2D picture = Resources.Load<Texture2D>("Zaron/Texturas/" + name);
+            return Sprite.Create(picture, new Rect(0f, 0f, picture.width, picture.height), new Vector2(0.5f, 0.5f), 200f, 0, SpriteMeshType.FullRect, Vector4.one * border);
+        }
+
+        /// <summary>Imagem com moldura que não deforma.</summary>
+        public static Image Framed(string name, Transform parent, Color color, Sprite sprite)
+        {
+            Image image = Image(name, parent, color, sprite);
+            image.type = UnityEngine.UI.Image.Type.Sliced;
+            return image;
+        }
 
         public static Sprite Map
         {
@@ -72,27 +97,23 @@ namespace Zaron
             return image;
         }
 
-        /// <summary>Caixa escura com borda de metal fina.</summary>
+        /// <summary>Janela escura com moldura de bronze gasto.</summary>
         public static RectTransform Panel(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size)
         {
-            RectTransform border = Image(name, parent, new Color(0.36f, 0.28f, 0.18f, 0.95f), null).rectTransform;
+            RectTransform border = Framed(name, parent, Color.white, Window).rectTransform;
             Place(border, anchor, position, size);
-            RectTransform inside = Image("Fundo", border, new Color(0.045f, 0.040f, 0.045f, 0.97f), null).rectTransform;
-            inside.anchorMin = Vector2.zero;
-            inside.anchorMax = Vector2.one;
-            inside.anchoredPosition = Vector2.zero;
-            inside.sizeDelta = new Vector2(-6f, -6f);
             return border;
         }
 
         public static Text Text(string name, Transform parent, int size, Vector2 anchor, Vector2 position, Vector2 box, TextAnchor align)
         {
-            if (font == null) font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             GameObject item = new GameObject(name, typeof(RectTransform));
             item.transform.SetParent(parent, false);
             Text text = item.AddComponent<Text>();
-            text.font = font;
-            text.fontSize = size;
+            // Letra grande usa a dos títulos; o resto usa a de leitura, que é um pouco menor no mesmo tamanho.
+            bool large = size >= 26;
+            text.font = large ? Heading : Body;
+            text.fontSize = Mathf.RoundToInt(size * (large ? 0.90f : 1.10f));
             text.alignment = align;
             text.color = Parchment;
             text.raycastTarget = false;
@@ -108,8 +129,11 @@ namespace Zaron
         /// <summary>Botão retangular com texto. Devolve o texto, para poder mudar depois.</summary>
         public static Text AddButton(string label, Transform parent, Vector2 anchor, Vector2 position, Vector2 size, int fontSize, Action action)
         {
-            RectTransform rect = Panel("Botão " + label, parent, anchor, position, size);
+            RectTransform rect = Framed("Botão " + label, parent, Color.white, Button_).rectTransform;
+            Place(rect, anchor, position, size);
             Text text = Text("Texto", rect, fontSize, new Vector2(0.5f, 0.5f), Vector2.zero, size, TextAnchor.MiddleCenter);
+            text.font = Heading;
+            text.fontSize = Mathf.RoundToInt(fontSize * 0.82f);
             text.text = label;
             Listen(rect, action);
             return text;

@@ -173,7 +173,7 @@ namespace Zaron
                 if (label == null) continue;
                 Ui.Place(box, new Vector2(0.5f, 1f), new Vector2((i - (labels.Length - 1) * 0.5f) * step, -166f), new Vector2(step - 8f, 54f));
                 modes[i].text = label;
-                modes[i].fontSize = labels.Length > 4 ? 17 : 21;
+                modes[i].fontSize = labels.Length > 4 ? 14 : 17;
                 modes[i].color = i == mode ? Ui.Gold : Ui.Dim;
             }
         }
@@ -195,7 +195,7 @@ namespace Zaron
                 if (i < 4 || player.Materials[i] > 0) materials += "     " + Item.MaterialNames[i] + " " + player.Materials[i];
             }
             header.text = "Ouro " + player.Gold + "     Flores " + player.Herbs + "     Estilhaços " + player.Shards + materials + trophies;
-            header.fontSize = trophies.Length > 60 ? 14 : trophies.Length > 0 ? 16 : player.Materials[4] > 0 ? 20 : 22;
+            header.fontSize = trophies.Length > 60 ? 15 : trophies.Length > 0 ? 17 : player.Materials[4] > 0 ? 22 : 24;
             note.text = "";
             entries.Clear();
             ShowModes();

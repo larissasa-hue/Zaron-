@@ -64,10 +64,13 @@ Shader "Zaron/Superficie"
             color *= lerp(0.62, 1, saturate(IN.worldPos.y * 1.6 + 0.12 + flat_ * low));
             // Umidade escurece e dá brilho; nas partes baixas do ruído a água empoça e fica lisa.
             float damp = _ZaronWet * saturate(0.25 + up.y) * (1 - mask.r);
-            float puddle = saturate((large - 0.60) * 9) * flat_ * low * saturate(_ZaronWet * 1.6);
+            // A cor da textura recorta a beirada da poça: a água entra nos vãos e contorna as pedras.
+            float puddle = saturate((large - 0.64 + (0.16 - dot(color, 0.333)) * 0.35) * 16) * flat_ * low * saturate(_ZaronWet * 1.6);
+            float calm = puddle * puddle * puddle * puddle; // só a água funda fica lisa como espelho
             color *= 1 - 0.28 * damp - 0.18 * puddle;
-            smooth_ = lerp(saturate(smooth_ + 0.22 * damp), 0.93, puddle);
-            bump = normalize(lerp(bump, float3(0, 0, 1), puddle * 0.94));
+            // O chão úmido fica no máximo acetinado: grão com muito brilho vira faísca branca.
+            smooth_ = lerp(min(smooth_ + 0.14 * damp, lerp(1, 0.36, flat_ * low)), 0.96, calm);
+            bump = normalize(lerp(bump, float3(0, 0, 1), calm));
 
             o.Normal = bump;
             o.Albedo = color * _Color.rgb * IN.color.rgb * IN.color.a;

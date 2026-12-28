@@ -35,7 +35,7 @@ namespace Zaron
         public static void DropPotion(Vector3 position, PlayerStats player)
         {
             LootDrop drop = Create("Frasco", Kind.Potion, position, player);
-            drop.icon = Models.Create("Frasco", drop.transform, Vector3.up * 0.06f, 0f, 1.7f).transform;
+            drop.icon = Models.Create("Frasco", drop.transform, Vector3.up * 0.24f, 0f, 1.7f).transform;
         }
 
         /// <summary>Flor que nasce no cenário. É preciso ir até ela.</summary>
@@ -55,7 +55,7 @@ namespace Zaron
             drop.icon = Models.Create("Estilhaco", drop.transform, Vector3.zero, Random.Range(0f, 360f), placed ? 1.3f : 0.8f).transform;
             if (placed) drop.range = 1.3f;
             drop.spins = !placed;
-            Effects.Disc("Brilho", drop.transform, 0.6f, new Color(0.15f, 0.4f, 0.8f, 0.4f)).transform.localPosition = Vector3.up * 0.07f;
+            Effects.Pool("Brilho", drop.transform, 0.6f, new Color(0.15f, 0.4f, 0.8f, 0.4f)).transform.localPosition = Vector3.up * 0.07f;
             return drop;
         }
 
@@ -67,8 +67,8 @@ namespace Zaron
             drop.amount = amount;
             if (kind == MaterialKind.Tear)
             {
-                Effects.Disc("Brilho", drop.transform, 0.9f, new Color(0.15f, 0.55f, 1f, 0.5f)).transform.localPosition = Vector3.up * 0.07f;
-                Shapes.CreateGlow(PrimitiveType.Cylinder, "Feixe", drop.transform, Vector3.up * 5f, new Vector3(0.12f, 5f, 0.12f), new Color(0.25f, 0.7f, 1f, 0.4f));
+                Effects.Pool("Brilho", drop.transform, 0.9f, new Color(0.15f, 0.55f, 1f, 0.5f)).transform.localPosition = Vector3.up * 0.07f;
+                Effects.Beam("Feixe", drop.transform, 7f, 0.9f, new Color(0.25f, 0.7f, 1f, 0.8f));
             }
             drop.icon = Models.Create(MaterialModels[(int)kind], drop.transform, Vector3.up * 0.05f, 0f, 1.5f).transform;
         }
@@ -86,18 +86,22 @@ namespace Zaron
                 Effects.Pillar(position, Element.Fire, 0.9f);
             }
             Color color = Item.ColorOf(item.Rarity);
-            string model = item.Slot == ItemSlot.Weapon ? "ItemEspada" : item.Slot == ItemSlot.Armor ? "ItemCouraca" : item.Slot == ItemSlot.Cloth ? "MatCouro" : "MatEssencia";
-            drop.icon = Models.Create(model, drop.transform, Vector3.up * 0.3f, 0f, 1.25f).transform;
-            Effects.Disc("Brilho", drop.transform, 0.75f, new Color(color.r, color.g, color.b, 0.3f)).transform.localPosition = Vector3.up * 0.07f;
+            // O próprio item cai no chão, igual ao da mochila. A arma gira pelo meio, não pelo punho.
+            GameObject holder = new GameObject("Giro");
+            holder.transform.SetParent(drop.transform, false);
+            bool weapon = item.Slot == ItemSlot.Weapon;
+            holder.transform.localPosition = Vector3.up * (weapon ? 0.55f : item.Slot == ItemSlot.Relic ? 0.55f : 0.75f);
+            GameObject shape = Models.Create(Icons.ModelOf(item), holder.transform, weapon ? new Vector3(0f, -0.45f, 0f) : Vector3.zero, 0f, 1.25f);
+            if (weapon) shape.transform.localRotation = Quaternion.Euler(-68f, 0f, 0f); // ponta para cima
+            drop.icon = holder.transform;
+            Effects.Pool("Brilho", drop.transform, 1.1f, new Color(color.r, color.g, color.b, 0.45f)).transform.localPosition = Vector3.up * 0.07f;
 
-            // Feixe de luz: mais alto quanto mais raro.
+            // Feixe de luz: mais alto e mais largo quanto mais raro.
             if (item.Rarity != Rarity.Worn)
             {
-                float height = 1.2f + 1.3f * (int)item.Rarity + (item.Rarity == Rarity.Legendary ? 4f : 0f);
-                float width = item.Rarity == Rarity.Legendary ? 0.2f : 0.09f;
-                color.a = 0.35f;
-                Shapes.CreateGlow(PrimitiveType.Cylinder, "Feixe", drop.transform, Vector3.up * height,
-                    new Vector3(width, height, width), color);
+                float height = 2f + 1.6f * (int)item.Rarity + (item.Rarity == Rarity.Legendary ? 4f : 0f);
+                color.a = 0.45f + 0.12f * (int)item.Rarity;
+                Effects.Beam("Feixe", drop.transform, height, 0.45f + 0.18f * (int)item.Rarity, color);
             }
         }
 

@@ -451,6 +451,7 @@ namespace Zaron
             else if (item.Slot == ItemSlot.Cloth) Cloth = item;
             else Armor = item;
             Recount();
+            if (item.Slot == ItemSlot.Weapon && GearChanged != null) GearChanged();
         }
 
         /// <summary>Refaz as somas depois de trocar equipamento, talento ou atributo.</summary>

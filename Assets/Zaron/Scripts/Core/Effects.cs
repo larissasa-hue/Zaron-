@@ -237,6 +237,7 @@ namespace Zaron
             Mist(step);
             Vector3 right = lens.transform.rotation * Vector3.right;
             Vector3 up = lens.transform.rotation * Vector3.up;
+            Vector3 eye = lens.transform.position;
             for (int i = 0; i < Max; i++)
             {
                 Particle p = particles[i];
@@ -264,6 +265,12 @@ namespace Zaron
                 vertices[v + 1] = p.Position - a + b;
                 vertices[v + 2] = p.Position + a + b;
                 vertices[v + 3] = p.Position + a - b;
+                if (!p.Flat && p.Size > 1f && p.Life < 3f)
+                {
+                    // Clarões grandes afundariam no chão e apareceriam cortados: chegam mais perto da câmera, com o mesmo tamanho na tela.
+                    float near = 1f - Mathf.Min(0.5f, 0.7f * p.Size / Vector3.Distance(eye, p.Position));
+                    for (int c = 0; c < 4; c++) vertices[v + c] = eye + (vertices[v + c] - eye) * near;
+                }
 
                 float t = p.Age / p.Life;
                 Color color = p.Color;
@@ -300,29 +307,69 @@ namespace Zaron
             Add(position, new Vector3(Random.Range(-0.3f, 0.3f), 0f, Random.Range(-0.3f, 0.3f)), MistColor, Random.Range(5f, 8f), 0.2f, 9f, 0f, 0.25f);
         }
 
-        /// <summary>Círculo no chão, mais forte na borda.</summary>
+        /// <summary>Luz macia no chão, sem contorno.</summary>
+        public static GameObject Pool(string name, Transform parent, float radius, Color color)
+        {
+            return Rings(name, parent, radius, color, new[] { 0f, 0.35f, 0.7f, 1f }, new[] { 1f, 0.55f, 0.14f, 0f }, 0f);
+        }
+
+        /// <summary>Feixe de luz de pé, que se desfaz nas beiradas e no alto. Três lâminas cruzadas, para valer de qualquer lado.</summary>
+        public static GameObject Beam(string name, Transform parent, float height, float width, Color color)
+        {
+            const int blades = 3, rows = 5;
+            Vector3[] points = new Vector3[blades * rows * 3];
+            Color[] tints = new Color[points.Length];
+            List<int> triangles = new List<int>();
+            for (int i = 0; i < blades; i++)
+            {
+                float angle = i * Mathf.PI / blades;
+                Vector3 side = new Vector3(Mathf.Sin(angle), 0f, Mathf.Cos(angle)) * (width * 0.5f);
+                for (int j = 0; j < rows; j++)
+                {
+                    float t = j / (rows - 1f);
+                    float fade = j == 0 ? 0.25f : (1f - t) * (1f - t); // fraco embaixo, para não apagar o item
+                    for (int k = 0; k < 3; k++)
+                    {
+                        int at = (i * rows + j) * 3 + k;
+                        points[at] = Vector3.up * (height * t) + side * ((k - 1) * (1f - 0.5f * t));
+                        tints[at] = new Color(color.r, color.g, color.b, k == 1 ? color.a * fade : 0f);
+                        if (j == rows - 1 || k == 2) continue;
+                        triangles.AddRange(new[] { at, at + 3, at + 4, at, at + 4, at + 1 });
+                    }
+                }
+            }
+            return Flat(name, parent, points, tints, triangles.ToArray(), 0f);
+        }
+
+        /// <summary>Círculo no chão: borda viva, que se apaga para fora, e fundo quase limpo para não esconder a luta.</summary>
         public static GameObject Disc(string name, Transform parent, float radius, Color color)
         {
+            return Rings(name, parent, radius, color, new[] { 0f, 0.80f, 0.94f, 0.98f, 1f, 1.03f }, new[] { 0.03f, 0.05f, 0.14f, 0.70f, 1f, 0f }, 0.35f);
+        }
+
+        static GameObject Rings(string name, Transform parent, float radius, Color color, float[] at, float[] strength, float cover)
+        {
             const int sides = 56;
-            Vector3[] points = new Vector3[sides * 3];
-            Color[] tints = new Color[sides * 3];
-            int[] triangles = new int[sides * 12];
+            int rows = at.Length;
+            Vector3[] points = new Vector3[sides * rows];
+            Color[] tints = new Color[points.Length];
+            int[] triangles = new int[sides * (rows - 1) * 6];
             for (int i = 0; i < sides; i++)
             {
                 float angle = i * 6.2832f / sides;
                 Vector3 direction = new Vector3(Mathf.Sin(angle), 0f, Mathf.Cos(angle));
-                points[i * 3] = Vector3.zero;
-                points[i * 3 + 1] = direction * (radius * 0.94f);
-                points[i * 3 + 2] = direction * radius;
-                tints[i * 3] = new Color(color.r, color.g, color.b, color.a * 0.07f);
-                tints[i * 3 + 1] = new Color(color.r, color.g, color.b, color.a * 0.26f);
-                tints[i * 3 + 2] = color;
-                int a = i * 3, b = (i + 1) % sides * 3, t = i * 12;
-                triangles[t] = a; triangles[t + 1] = a + 1; triangles[t + 2] = b + 1;
-                triangles[t + 3] = a + 1; triangles[t + 4] = a + 2; triangles[t + 5] = b + 2;
-                triangles[t + 6] = a + 1; triangles[t + 7] = b + 2; triangles[t + 8] = b + 1;
+                int next = (i + 1) % sides;
+                for (int j = 0; j < rows; j++)
+                {
+                    points[i * rows + j] = direction * (radius * at[j]);
+                    tints[i * rows + j] = new Color(color.r, color.g, color.b, color.a * strength[j]);
+                    if (j == rows - 1) continue;
+                    int a = i * rows + j, b = next * rows + j, t = (i * (rows - 1) + j) * 6;
+                    triangles[t] = a; triangles[t + 1] = a + 1; triangles[t + 2] = b + 1;
+                    triangles[t + 3] = a; triangles[t + 4] = b + 1; triangles[t + 5] = b;
+                }
             }
-            return Flat(name, parent, points, tints, triangles, 0.35f);
+            return Flat(name, parent, points, tints, triangles, cover);
         }
 
         /// <summary>Rastro da lâmina, em arco. Vai de from a to, em graus.</summary>

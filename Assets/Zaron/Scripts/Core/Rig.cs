@@ -44,7 +44,7 @@ namespace Zaron
 
         static readonly int ColorId = Shader.PropertyToID("_Color");
         Color tint = Color.white;
-        GameObject weapon;
+        GameObject weapon, spare;
         Transform wingR, wingL;
 
         /// <summary>Escurece ou colore o corpo inteiro, para variações do mesmo modelo.</summary>
@@ -54,6 +54,14 @@ namespace Zaron
         {
             if (weapon != null) Destroy(weapon);
             weapon = Models.Create(model, bones[HandR], Vector3.zero);
+        }
+
+        /// <summary>Segunda arma, presa nas costas: punho no ombro direito e ponta para baixo.</summary>
+        public void SetSpare(string model)
+        {
+            if (spare != null) Destroy(spare);
+            spare = Models.Create(model, bones[Chest], new Vector3(0.20f, 0.30f, -0.20f), 0f, 0.9f);
+            spare.transform.localRotation = Quaternion.Euler(0f, 0f, -32f) * Quaternion.Euler(84f, 0f, 0f) * Quaternion.Euler(0f, 0f, 90f);
         }
 
         public void SetWings(string model)

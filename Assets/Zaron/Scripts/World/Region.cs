@@ -84,7 +84,7 @@ namespace Zaron
             },
             new Region
             {
-                Id = RegionId.Forest, Wet = 0.6f, Name = "Bosque de Brumeth", MapPoint = new Vector2(0.439f, 0.229f), LockedBy = 0, Danger = 2,
+                Id = RegionId.Forest, Wet = 0.15f, Name = "Bosque de Brumeth", MapPoint = new Vector2(0.439f, 0.229f), LockedBy = 0, Danger = 2,
                 Text = "Pinheiros velhos e raízes que andam. Chefe: Bramorn, o Galho Faminto.",
                 Small = EnemyKind.Rootling, Large = EnemyKind.Barkhide, Boss = EnemyKind.Bramorn,
                 Sky = new Color(0.62f, 0.78f, 0.88f), SkyStrength = 0.95f, Ambient = new Color(0.18f, 0.22f, 0.20f), Mist = new Color(0.07f, 0.10f, 0.08f, 0.28f)

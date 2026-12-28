@@ -75,10 +75,13 @@ namespace Zaron
             slashTrail.SetActive(false);
         }
 
-        /// <summary>Mostra o machado e as asas construídos na forja.</summary>
+        /// <summary>Mostra a arma equipada. Com machado da forja, ele vai na mão e a arma vai nas costas.</summary>
         void ShowGear()
         {
+            string gear = stats.Weapon != null ? Icons.ModelOf(stats.Weapon) : null;
             if (stats.AxeRank > 0) rig.SetWeapon("Machado" + stats.AxeRank);
+            else if (gear != null) rig.SetWeapon(gear);
+            if (stats.AxeRank > 0 && gear != null) rig.SetSpare(gear);
             if (stats.WingRank > 0) rig.SetWings("Asa" + stats.WingRank);
         }
 

@@ -108,6 +108,7 @@ namespace Zaron
             trial = Label("Contagem", root, 30, top, new Vector2(0f, -130f));
             announce = Label("Anúncio", root, 64, new Vector2(0.5f, 0.74f), Vector2.zero);
             loot = Label("Loot", root, 30, new Vector2(0.5f, 0.25f), Vector2.zero);
+            loot.font = Ui.Body; // frases inteiras, com muitos números
             death = Label("Morte", root, 96, new Vector2(0.5f, 0.56f), Vector2.zero);
             death.color = new Color(0.75f, 0.08f, 0.08f);
             use = Ui.AddButton("", root, middle, new Vector2(0f, -190f), new Vector2(520f, 66f), 26, UseNear);

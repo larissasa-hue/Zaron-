@@ -17,7 +17,7 @@ namespace Zaron
         static readonly string[] wornNames = { "ARMA", "ARMADURA", "ROUPA", "ARTEFATO" };
         static readonly ItemSlot[] wornSlots = { ItemSlot.Weapon, ItemSlot.Armor, ItemSlot.Cloth, ItemSlot.Relic };
         static readonly string[] goods = { "Ouro", "Flor", "Estilhaço" };
-        static readonly Color empty = new Color(0.16f, 0.14f, 0.13f, 1f);
+        static readonly Color empty = new Color(0.36f, 0.32f, 0.29f, 1f);
 
         readonly PlayerStats player;
         readonly RectTransform root;
@@ -65,15 +65,14 @@ namespace Zaron
         {
             Vector2 middle = new Vector2(0.5f, 0.5f);
             Slot slot = new Slot();
-            slot.Frame = Ui.Image("Moldura", root, empty, null);
+            slot.Frame = Ui.Framed("Moldura", root, empty, Ui.Slot);
             Ui.Place(slot.Frame.rectTransform, middle, position, Vector2.one * size);
-            Ui.Place(Ui.Image("Fundo", slot.Frame.transform, new Color(0.07f, 0.06f, 0.06f, 1f), null).rectTransform, middle, Vector2.zero, Vector2.one * (size - 6f));
             // A luz atrás do item tem a cor da raridade.
             slot.Glow = Ui.Image("Brilho", slot.Frame.transform, Color.clear, Ui.Glow);
-            Ui.Place(slot.Glow.rectTransform, middle, Vector2.zero, Vector2.one * (size - 6f));
+            Ui.Place(slot.Glow.rectTransform, middle, Vector2.zero, Vector2.one * (size - 18f));
             slot.Picture = Ui.Image("Imagem", slot.Frame.transform, Color.white, null);
-            Ui.Place(slot.Picture.rectTransform, middle, Vector2.zero, Vector2.one * (size - 10f));
-            slot.Label = Ui.Text("Valor", slot.Frame.transform, 18, new Vector2(1f, 0f), new Vector2(-size * 0.5f, 14f), new Vector2(size - 12f, 24f), TextAnchor.MiddleRight);
+            Ui.Place(slot.Picture.rectTransform, middle, Vector2.zero, Vector2.one * (size - 20f));
+            slot.Label = Ui.Text("Valor", slot.Frame.transform, 18, new Vector2(1f, 0f), new Vector2(-size * 0.5f, 20f), new Vector2(size - 24f, 24f), TextAnchor.MiddleRight);
             if (action != null) Ui.Listen(slot.Frame.rectTransform, action);
             return slot;
         }
@@ -136,7 +135,7 @@ namespace Zaron
             slot.Label.text = item != null ? "+" + item.Power : "";
             Color frame = item != null ? Item.ColorOf(item.Rarity) : empty;
             // O escolhido brilha; os outros ficam com a moldura na cor da raridade.
-            slot.Frame.color = item != null && item == chosen ? Color.white : Color.Lerp(frame, Color.black, item != null ? 0.25f : 0f);
+            slot.Frame.color = item != null && item == chosen ? Color.white : Color.Lerp(frame, Color.black, item != null ? 0.10f : 0f);
             Color light = item != null ? Item.ColorOf(item.Rarity) : Color.clear;
             if (item != null) light.a = 0.30f + 0.12f * (int)item.Rarity;
             slot.Glow.color = light;
