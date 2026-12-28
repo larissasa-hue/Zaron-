@@ -234,7 +234,7 @@ namespace Zaron
             }
 
             // Pode ter morrido agora, no próprio golpe, pelos espinhos ou pela armadura do jogador.
-            if (state == State.Dead) return;
+            if (state == State.Dead || state == State.Yield) return;
             rig.Speed = velocity.magnitude;
             push = Vector3.MoveTowards(push, Vector3.zero, 30f * Time.deltaTime);
             body.Move((velocity * pace + push + Vector3.down * 5f) * Time.deltaTime);
