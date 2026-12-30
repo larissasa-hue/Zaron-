@@ -1,6 +1,49 @@
 # ZARON: Fallen Gods
 
-RPG de ação 3D de fantasia sombria para computador (Windows), Android e iOS, feito em Unity 6.7 LTS (6000.7.1f1).
+**RPG de ação 3D de fantasia sombria, feito em Unity 6, em que toda a arte é gerada por código.**
+Ele roda no computador (Windows), no Android e no iOS.
+
+Os 195 modelos 3D, as 72 texturas, os 86 sons e as cinco músicas do jogo não vieram de nenhuma loja de assets nem de banco de imagens.
+Eles saem de programas em Python que escrevi para esculpir, pintar e compor cada peça.
+
+| | |
+|---|---|
+| **Motor** | Unity 6.7 LTS (C#), Built-in Render Pipeline, novo Input System |
+| **Código do jogo** | 50 arquivos C#, cerca de 13 mil linhas |
+| **Ferramentas de arte** | 12 programas em Python (numpy, scipy, scikit-image, Pillow, ffmpeg), cerca de 2 mil linhas |
+| **Conteúdo** | 4 classes, 9 regiões, 6 chefes, 16 poderes, 6 feras com 4 formas cada, 15 aulas de tutorial |
+| **Plataformas** | Windows (com gerador de `.exe` no menu do editor), Android e iOS |
+
+## Destaques técnicos
+
+- **Modelos 3D esculpidos com matemática.** `Tools/Arte/modelos.py` descreve cada herói, monstro, arma e construção como funções de distância (SDF).
+  O *marching cubes* transforma essas funções em malha, o `fast_simplification` reduz os triângulos e o resultado é gravado num formato binário próprio, que o jogo lê em `Models.cs`.
+- **Texturas procedurais.** `texturas.py` gera cor, relevo e máscara de metal e brilho a partir de ruído, Voronoi e filtros.
+- **Som e música por síntese.** `sons.py` cria golpes, magias, vozes, ambientes e as cinco músicas só com osciladores, filtros e reverberação. Não há nenhuma gravação.
+- **Animação por código.** `Rig.cs` anima esqueletos humanos, feras e o dragão sem arquivos de animação.
+- **Sistemas de RPG completos:**
+  - itens com 0 a 4 atributos sorteados e lendários com poder próprio;
+  - forja, alquimia e rituais;
+  - talentos e chefes com padrões de ataque (`BossBrain.cs`);
+  - feras que se rendem, viram aliadas e evoluem;
+  - construção de casa;
+  - missões e diálogos com escolhas;
+  - progresso salvo por classe, com cópia de reserva.
+- **Controles de computador e de celular** no mesmo jogo (`GameInput.cs`, `Desktop.cs`).
+
+## Como a arte é produzida
+
+```mermaid
+flowchart LR
+  A["Python<br/>modelos.py · texturas.py · sons.py"] --> B["Arquivos gerados<br/>.bytes · .png · .ogg"]
+  B --> C["Unity<br/>Resources/Zaron"]
+  C --> D["Models.cs · Rig.cs · Sound.cs"]
+  D --> E["Jogo<br/>Windows · Android · iOS"]
+```
+
+> **Em desenvolvimento.** Este é o primeiro protótipo jogável. Contribuições, ideias e feedback são bem-vindos.
+
+---
 
 ## Como abrir
 
