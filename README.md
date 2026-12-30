@@ -11,7 +11,7 @@ Eles saem de programas em Python que escrevi para esculpir, pintar e compor cada
 | **Motor** | Unity 6.7 LTS (C#), Built-in Render Pipeline, novo Input System |
 | **Código do jogo** | 50 arquivos C#, cerca de 13 mil linhas |
 | **Ferramentas de arte** | 12 programas em Python (numpy, scipy, scikit-image, Pillow, ffmpeg), cerca de 2 mil linhas |
-| **Conteúdo** | 4 classes, 9 regiões, 6 chefes, 16 poderes, 6 feras com 4 formas cada, 15 aulas de tutorial |
+| **Conteúdo** | 4 classes, 3 cidades e 6 regiões selvagens, 6 chefes, 24 poderes (6 por classe), 7 feras com 4 formas cada, 15 aulas de tutorial |
 | **Plataformas** | Windows (com gerador de `.exe` no menu do editor), Android e iOS |
 
 ## Destaques técnicos
