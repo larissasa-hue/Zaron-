@@ -1,0 +1,9 @@
+{
+    "name": "Zaron",
+    "rootNamespace": "Zaron",
+    "references": ["Unity.InputSystem", "UnityEngine.UI"],
+    "autoReferenced": true,
+    "versionDefines": [
+        { "name": "com.unity.inputsystem", "expression": "", "define": "ZARON_INPUT_SYSTEM" }
+    ]
+}
